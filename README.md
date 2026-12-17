@@ -39,10 +39,28 @@ is just the front end: keep `pnpm dev` or `pnpm start` running so the Next.js
 server can hold the BLE connection. Installing from another device requires
 serving the app over HTTPS; a plain `http://192.168…` address is not a valid
 install context. The service worker caches the app shell network-first and
-never caches `/api/*`, so desk data is always live. On its first standalone
-launch the app requests a centred **1280×820** desktop window; after that the
-browser remembers your own resize. (The web-app manifest itself has no
-window-size field.)
+never caches `/api/*`, so desk data is always live. In Chrome/Edge, the first
+standalone launch requests a centred **1280×820** desktop window; after that
+the browser remembers your own resize. Safari's Add to Dock ignores that
+script and opens at its own default size — resize it manually. (The web-app
+manifest itself has no window-size field.)
+
+### Browser extension (Chromium)
+
+The `extension/` folder is an unpacked Manifest V3 launcher for **Dia, Chrome
+and Edge**. Open `chrome://extensions`, enable **Developer mode**, click **Load
+unpacked**, and choose `extension/`. Clicking the StandDesk toolbar icon opens
+`http://localhost:3000` in a **1280×820** Chromium popup window (1280×788
+viewport); clicking again focuses the existing window. It is a launcher for the
+same local front end — the Next.js server must still be running. See
+[extension/README.md](extension/README.md).
+
+Run `pnpm build:extension` to produce `dist/standdesk-extension-v<version>.zip`;
+it first regenerates the extension's 16/32/48/128 icons from
+`public/icons/icon-512.png` (the PWA icon is the source of truth).
+`pnpm build:all` runs the app build and packages the extension together. There
+is no separate PWA artifact: `pnpm build` generates the manifest route and the
+static service worker/icons are served directly from `public/`.
 
 ## Features
 
@@ -168,7 +186,10 @@ are unused. Database files are gitignored.
 | Command | Purpose |
 | --- | --- |
 | `pnpm dev` | Development server (Turbopack) — <http://localhost:3000> |
-| `pnpm build` | Production build |
+| `pnpm build` | Production build, including the PWA manifest/icons/service worker |
+| `pnpm sync:extension-icons` | Regenerate `extension/icons/` from `public/icons/icon-512.png` |
+| `pnpm build:extension` | Sync the extension icons, then package `extension/` as `dist/standdesk-extension-v<version>.zip` |
+| `pnpm build:all` | Run `pnpm build` and `pnpm build:extension` |
 | `pnpm start` | Serve the production build |
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | `tsc --noEmit` |
@@ -177,6 +198,7 @@ are unused. Database files are gitignored.
 
 ```text
 docs/screenshot.png  the README screenshot
+extension/          unpacked Chromium launcher extension (1280×820 window)
 public/
   sw.js               PWA service worker (network-first shell cache)
   icons/              PWA and Apple touch icons

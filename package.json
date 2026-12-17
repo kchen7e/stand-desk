@@ -5,6 +5,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "sync:extension-icons": "node scripts/sync-extension-icons.mjs",
+    "build:extension": "node scripts/sync-extension-icons.mjs && node scripts/package-extension.mjs",
+    "build:all": "pnpm build && pnpm build:extension",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit"
