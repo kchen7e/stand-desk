@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     const command = data.command;
 
     if (typeof command !== "string" || !ALLOWED_COMMANDS.has(command)) {
-      return Response.json({ success: false, error: "Unknown command" });
+      return Response.json({ success: false, error: "Unknown command." });
     }
 
     if (rt.limitsSaveInProgress) {
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
       } else {
         return Response.json({
           success: false,
-          error: "A height-limit save is in progress",
+          error: "Height limits are being saved.",
         });
       }
     }
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     if (!(await rt.ensureConnected())) {
       return Response.json({
         success: false,
-        error: "Could not connect to desk. Make sure it is powered on.",
+        error: "Could not connect to the desk. Make sure it is powered on.",
         needed_connection: true,
       });
     }

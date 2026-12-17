@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import type { DailyStat, HourlyStat } from "@/lib/desk";
+import type { MessageKey, Translator } from "@/lib/i18n";
 import styles from "./DeskDashboard.module.css";
 
 const SIT_COLOUR = "#60a5fa";
@@ -29,36 +30,45 @@ const tooltipStyle = {
 };
 
 const toMinutes = (ms: number) => Math.round(ms / 6_000) / 10;
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAY_KEYS: MessageKey[] = [
+  "weekday.sun",
+  "weekday.mon",
+  "weekday.tue",
+  "weekday.wed",
+  "weekday.thu",
+  "weekday.fri",
+  "weekday.sat",
+];
 
-function weekdayLabel(date: string): string {
+function weekdayLabel(date: string, t: Translator): string {
   const [year, month, day] = date.split("-").map(Number);
   const localDate = new Date(year, month - 1, day);
-  return `${WEEKDAYS[localDate.getDay()]} ${day}`;
+  return `${t(WEEKDAY_KEYS[localDate.getDay()])} ${day}`;
 }
 
 interface DailyActivityChartProps {
   daily: DailyStat[];
+  t: Translator;
   className?: string;
   extra?: ReactNode;
 }
 
-export function DailyActivityChart({ daily, className, extra }: DailyActivityChartProps) {
+export function DailyActivityChart({ daily, t, className, extra }: DailyActivityChartProps) {
   const dailyData = daily.map((stat) => ({
     ...stat,
-    label: weekdayLabel(stat.date),
+    label: weekdayLabel(stat.date, t),
     sit_minutes: toMinutes(stat.sit_ms),
     stand_minutes: toMinutes(stat.stand_ms),
   }));
 
   return (
     <Card
-      title="Daily activity (Mon-Sun, minutes)"
+      title={t("charts.dailyTitle")}
       className={className ? `${styles.chartCard} ${className}` : styles.chartCard}
       extra={extra}
     >
       {dailyData.length === 0 ? (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No activity recorded yet" />
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("charts.dailyEmpty")} />
       ) : (
         <div className={styles.chartBox} onClick={(event) => event.stopPropagation()}>
           <ResponsiveContainer width="100%" height="100%">
@@ -79,13 +89,13 @@ export function DailyActivityChart({ daily, className, extra }: DailyActivityCha
               <Tooltip
                 contentStyle={tooltipStyle}
                 cursor={{ fill: "rgba(148,163,184,0.08)" }}
-                formatter={(value) => `${Number(value).toFixed(1)} min`}
+                formatter={(value) => `${Number(value).toFixed(1)} ${t("charts.minuteUnit")}`}
               />
               <Legend itemSorter={null} wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="stand_minutes" name="Stand" stackId="a" fill={STAND_COLOUR} maxBarSize={44} />
+              <Bar dataKey="stand_minutes" name={t("charts.stand")} stackId="a" fill={STAND_COLOUR} maxBarSize={44} />
               <Bar
                 dataKey="sit_minutes"
-                name="Sit"
+                name={t("charts.sit")}
                 stackId="a"
                 fill={SIT_COLOUR}
                 radius={[4, 4, 0, 0]}
@@ -101,9 +111,10 @@ export function DailyActivityChart({ daily, className, extra }: DailyActivityCha
 
 interface HourlyDistributionChartProps {
   hourly: HourlyStat[];
+  t: Translator;
 }
 
-export function HourlyDistributionChart({ hourly }: HourlyDistributionChartProps) {
+export function HourlyDistributionChart({ hourly, t }: HourlyDistributionChartProps) {
   const hourlyData = hourly.map((item) => ({
     ...item,
     label: String(item.hour).padStart(2, "0"),
@@ -112,7 +123,7 @@ export function HourlyDistributionChart({ hourly }: HourlyDistributionChartProps
   }));
 
   return (
-    <Card title="Hourly distribution (minutes)" className={styles.chartCard}>
+    <Card title={t("charts.hourlyTitle")} className={styles.chartCard}>
       <div className={styles.chartBox} onClick={(event) => event.stopPropagation()}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={hourlyData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
@@ -134,13 +145,13 @@ export function HourlyDistributionChart({ hourly }: HourlyDistributionChartProps
               contentStyle={tooltipStyle}
               cursor={{ fill: "rgba(148,163,184,0.08)" }}
               labelFormatter={(label) => `${label}:00`}
-              formatter={(value) => `${Number(value).toFixed(1)} min`}
+              formatter={(value) => `${Number(value).toFixed(1)} ${t("charts.minuteUnit")}`}
             />
             <Legend itemSorter={null} wrapperStyle={{ fontSize: 12 }} />
-            <Bar dataKey="stand_minutes" name="Stand" stackId="h" fill={STAND_COLOUR} />
+            <Bar dataKey="stand_minutes" name={t("charts.stand")} stackId="h" fill={STAND_COLOUR} />
             <Bar
               dataKey="sit_minutes"
-              name="Sit"
+              name={t("charts.sit")}
               stackId="h"
               fill={SIT_COLOUR}
               radius={[3, 3, 0, 0]}

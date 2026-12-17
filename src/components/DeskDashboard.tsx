@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
@@ -26,6 +26,7 @@ import {
   LinkOutlined,
   ReloadOutlined,
   SwapOutlined,
+  TranslationOutlined,
 } from "@ant-design/icons";
 import { DailyActivityChart, HourlyDistributionChart } from "./ActivityCharts";
 import PostureIcon, { type DeskPosture } from "./PostureIcon";
@@ -37,12 +38,15 @@ import {
   type DeskUnit,
 } from "@/lib/desk";
 import { useDesk } from "@/lib/use-desk";
+import { getTranslator, type Language } from "@/lib/i18n";
 import styles from "./DeskDashboard.module.css";
 
 const { Text } = Typography;
 
 export default function DeskDashboard() {
-  const desk = useDesk();
+  const [language, setLanguage] = useState<Language>("en");
+  const t = useMemo(() => getTranslator(language), [language]);
+  const desk = useDesk(t);
   const { message, modal } = App.useApp();
   const {
     status,
@@ -70,12 +74,17 @@ export default function DeskDashboard() {
   const [lineInput, setLineInput] = useState<number | null>(null);
   const [dailyFlipped, setDailyFlipped] = useState(false);
 
+  useEffect(() => {
+    document.documentElement.lang = language === "zh" ? "zh-CN" : "en-GB";
+    document.title = t("meta.title");
+  }, [language, t]);
+
   const connected = status?.connected ?? false;
   const unit: DeskUnit = settings?.unit ?? status?.unit ?? "cm";
   const hasHeight = connected && !!status?.height;
   const heightText = hasHeight ? formatDisplayNumber(status!.height!, unit) : "--";
   const limitsOn = limitsEnabled(settings);
-  const limitsHint = limitsOn ? "Both limits are active." : "Set a min and max to turn the limit on.";
+  const limitsHint = limitsOn ? t("settings.hintBothLimits") : t("settings.hintSetLimits");
   const posture: DeskPosture | null =
     hasHeight && activity
       ? status!.height! >= activity.sit_stand_threshold_mm
@@ -83,17 +92,24 @@ export default function DeskDashboard() {
         : "sitting"
       : null;
 
-  const connectionLabel =
-    connecting ? "Connecting..." : status === null ? "Checking..." : connected ? "Connected" : "Disconnected";
+  const connectionLabel = connecting
+    ? t("header.connecting")
+    : status === null
+      ? t("header.checking")
+      : connected
+        ? t("header.connected")
+        : t("header.disconnected");
   const badgeStatus = connecting || status === null ? "processing" : connected ? "success" : "default";
 
   const heightNote = connecting
-    ? "Connecting to the desk..."
-    : !connected
-      ? "Not connected yet - trying again automatically."
-      : hasHeight
-        ? "Live from the desk controller"
-        : "Connected - waiting for a height reading...";
+    ? t("height.connecting")
+    : status === null
+      ? t("height.checking")
+      : !connected
+        ? t("height.notConnected")
+        : hasHeight
+          ? t("height.live")
+          : t("height.waiting");
 
   const daily = activity?.daily_stats ?? [];
   const hourly = activity?.hourly_distribution ?? [];
@@ -105,20 +121,18 @@ export default function DeskDashboard() {
     activity != null ? formatDisplayNumber(activity.sit_stand_threshold_mm, unit) : "--";
 
   const settingsHint = connecting
-    ? "Connecting to the desk - settings are locked until it is ready."
+    ? t("settings.hintConnecting")
     : !connected
-      ? "Waiting for the desk connection - settings are locked."
+      ? t("settings.hintWaitingConnection")
       : settingsBusy
-        ? "Talking to the desk..."
+        ? t("settings.hintTalking")
         : !settingsLoaded
-          ? "Waiting for a stable height reading before loading settings..."
+          ? t("settings.hintWaitingStable")
           : limitsHint;
 
   const directionLocked =
     settingsBusy || connecting || !connected || !settingsLoaded || steppingDirection !== null;
-  const movementHint = limitsOn
-    ? "Click for one step, hold to move, release to stop. Stops at your height limit."
-    : "Click for one step, hold to move, release to stop. Height limits are off.";
+  const movementHint = limitsOn ? t("controls.hintOn") : t("controls.hintOff");
 
   const handleUnitChange = async (next: DeskUnit) => {
     if (next === unit || settingsDisabled) return;
@@ -133,8 +147,8 @@ export default function DeskDashboard() {
 
   const handleRefresh = async () => {
     const ok = await refreshSettings();
-    if (ok) message.success("Settings refreshed.");
-    else message.error("Could not refresh settings.");
+    if (ok) message.success(t("toast.settingsRefreshed"));
+    else message.error(t("toast.refreshFailed"));
   };
 
   const handleSave = (forceLimits = false) => {
@@ -144,19 +158,19 @@ export default function DeskDashboard() {
     const effectiveThreshold = lineInput === null ? null : displayToMm(lineInput, unit);
 
     if (effectiveMin === null || effectiveMax === null) {
-      message.warning("Enter a min and max height.");
+      message.warning(t("toast.enterMinMax"));
       return;
     }
     if (effectiveMin >= effectiveMax) {
-      message.warning("Min must be below max.");
+      message.warning(t("toast.minBelowMax"));
       return;
     }
     if (effectiveMin < 300 || effectiveMax > 2000) {
-      message.warning("Heights must be between 30 and 200 cm.");
+      message.warning(t("toast.heightRange"));
       return;
     }
     if (effectiveThreshold !== null && (effectiveThreshold < 300 || effectiveThreshold > 2000)) {
-      message.warning("The sit/stand line must be between 30 and 200 cm.");
+      message.warning(t("toast.lineRange"));
       return;
     }
 
@@ -167,7 +181,7 @@ export default function DeskDashboard() {
         const ok = await saveSitStandLine(effectiveThreshold);
         if (ok) {
           setLineInput(null);
-          message.success("Sit/stand line saved.");
+          message.success(t("toast.lineSaved"));
         }
       })();
       return;
@@ -177,13 +191,18 @@ export default function DeskDashboard() {
     const maxText = formatDisplayNumber(effectiveMax, unit);
     const thresholdText = effectiveThreshold === null ? null : formatDisplayNumber(effectiveThreshold, unit);
     modal.confirm({
-      title: "Save desk settings?",
+      title: t("modal.saveTitle"),
       content:
         thresholdText === null
-          ? `The desk will travel to the min and max heights (${minText}-${maxText} ${unit}) to store them, then return. Make sure the desk is clear and nobody is in the way.`
-          : `The sit/stand line will be saved at ${thresholdText} ${unit}. The desk will then travel to the min and max heights (${minText}-${maxText} ${unit}) to store them, then return. Make sure the desk is clear and nobody is in the way.`,
-      okText: "Save & move desk",
-      cancelText: "Cancel",
+          ? t("modal.saveContent", { min: minText, max: maxText, unit })
+          : t("modal.saveContentWithLine", {
+              threshold: thresholdText,
+              min: minText,
+              max: maxText,
+              unit,
+            }),
+      okText: t("modal.saveOk"),
+      cancelText: t("modal.cancel"),
       onOk: async () => {
         if (effectiveThreshold !== null) {
           const thresholdOk = await saveSitStandLine(effectiveThreshold);
@@ -194,7 +213,7 @@ export default function DeskDashboard() {
           setMinInput(null);
           setMaxInput(null);
           setLineInput(null);
-          message.success(effectiveThreshold === null ? "Height limits saved." : "Settings saved.");
+          message.success(effectiveThreshold === null ? t("toast.heightLimitsSaved") : t("toast.settingsSaved"));
         }
       },
     });
@@ -206,14 +225,14 @@ export default function DeskDashboard() {
       return;
     }
     modal.confirm({
-      title: "Turn the height limit off?",
-      content: "This clears both the minimum and maximum height limits.",
-      okText: "Turn off",
+      title: t("modal.turnOffTitle"),
+      content: t("modal.turnOffContent"),
+      okText: t("modal.turnOffOk"),
       okButtonProps: { danger: true },
-      cancelText: "Cancel",
+      cancelText: t("modal.cancel"),
       onOk: async () => {
         const ok = await clearLimits();
-        if (ok) message.success("Height limit turned off.");
+        if (ok) message.success(t("toast.heightLimitsOff"));
       },
     });
   };
@@ -318,7 +337,7 @@ export default function DeskDashboard() {
             </div>
             <div>
               <div className={styles.brandName}>StandDesk</div>
-              <div className={styles.brandSub}>Control panel</div>
+              <div className={styles.brandSub}>{t("header.controlPanel")}</div>
             </div>
           </div>
 
@@ -327,9 +346,18 @@ export default function DeskDashboard() {
             <Badge status={badgeStatus} text={<span className={styles.statusText}>{connectionLabel}</span>} />
             {status !== null && !connected && !connecting ? (
               <Button size="small" icon={<LinkOutlined />} onClick={() => void autoConnect()}>
-                Connect now
+                {t("header.connectNow")}
               </Button>
             ) : null}
+            <Button
+              size="small"
+              icon={<TranslationOutlined />}
+              onClick={() => setLanguage((current) => (current === "en" ? "zh" : "en"))}
+              aria-label={t("header.switchLanguage")}
+              title={t("header.switchLanguage")}
+            >
+              {t(language === "en" ? "language.chinese" : "language.english")}
+            </Button>
           </div>
         </header>
 
@@ -337,21 +365,17 @@ export default function DeskDashboard() {
           <Card className={styles.primaryGroup}>
             <Card
               className={styles.heightCard}
-              title={<span className={styles.eyebrow}>Current height</span>}
+              title={<span className={styles.eyebrow}>{t("height.title")}</span>}
             >
               {posture ? (
                 <span
                   className={`${styles.posture} ${
                     posture === "standing" ? styles.postureStanding : styles.postureSitting
                   }`}
-                  title={
-                    posture === "standing"
-                      ? "Above the sit/stand line"
-                      : "Below the sit/stand line"
-                  }
+                  title={t(posture === "standing" ? "posture.above" : "posture.below")}
                 >
                   <PostureIcon posture={posture} size={22} />
-                  {posture === "standing" ? "Standing" : "Sitting"}
+                  {t(posture === "standing" ? "posture.standing" : "posture.sitting")}
                 </span>
               ) : null}
               <div className={styles.heightRow}>
@@ -363,7 +387,7 @@ export default function DeskDashboard() {
               </Text>
             </Card>
 
-            <Card title="Desk Controls" className={styles.controlCard}>
+            <Card title={t("controls.title")} className={styles.controlCard}>
               <div className={styles.controlStack}>
                 <div className={styles.directionButtons}>
                   <Button
@@ -374,7 +398,7 @@ export default function DeskDashboard() {
                     disabled={directionLocked || (holdingDirection !== null && holdingDirection !== "up")}
                     {...holdHandlers("up")}
                   >
-                    <span className={styles.directionLabel}>Up</span>
+                    <span className={styles.directionLabel}>{t("controls.up")}</span>
                   </Button>
                   <Button
                     type="primary"
@@ -384,7 +408,7 @@ export default function DeskDashboard() {
                     disabled={directionLocked || (holdingDirection !== null && holdingDirection !== "down")}
                     {...holdHandlers("down")}
                   >
-                    <span className={styles.directionLabel}>Down</span>
+                    <span className={styles.directionLabel}>{t("controls.down")}</span>
                   </Button>
                 </div>
 
@@ -404,19 +428,20 @@ export default function DeskDashboard() {
               >
                 <DailyActivityChart
                   daily={daily}
+                  t={t}
                   className={styles.dailyCard}
                   extra={
                     <button
                       type="button"
                       className={styles.flipHint}
-                      aria-label="Show recent activity"
+                      aria-label={t("charts.showRecent")}
                       tabIndex={dailyFlipped ? -1 : 0}
                       onClick={(event) => {
                         event.stopPropagation();
                         setDailyFlipped(true);
                       }}
                     >
-                      <span className={styles.flipHintLabel}>Recent activity</span> <SwapOutlined />
+                      <span className={styles.flipHintLabel}>{t("charts.recentActivity")}</span> <SwapOutlined />
                     </button>
                   }
                 />
@@ -428,25 +453,25 @@ export default function DeskDashboard() {
                 onClick={() => setDailyFlipped(false)}
               >
                 <Card
-                  title="Recent activity"
+                  title={t("charts.recentActivity")}
                   className={`${styles.chartCard} ${styles.recentCard}`}
                   extra={
                     <button
                       type="button"
                       className={styles.flipHint}
-                      aria-label="Show daily activity"
+                      aria-label={t("charts.showDaily")}
                       tabIndex={dailyFlipped ? 0 : -1}
                       onClick={(event) => {
                         event.stopPropagation();
                         setDailyFlipped(false);
                       }}
                     >
-                      <span className={styles.flipHintLabel}>Daily activity</span> <SwapOutlined />
+                      <span className={styles.flipHintLabel}>{t("charts.dailyActivity")}</span> <SwapOutlined />
                     </button>
                   }
                 >
                   {recent.length === 0 ? (
-                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No activity recorded yet" />
+                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("charts.recentEmpty")} />
                   ) : (
                     <div
                       className={styles.recentScroll}
@@ -461,7 +486,7 @@ export default function DeskDashboard() {
                             <div className={styles.recentRow}>
                               <span className={styles.recentMain}>
                                 <Tag color={item.position === "sit" ? "blue" : "green"}>
-                                  {item.position === "sit" ? "Sit" : "Stand"}
+                                  {item.position === "sit" ? t("charts.sit") : t("charts.stand")}
                                 </Tag>
                                 <Text>{item.time}</Text>
                               </span>
@@ -481,7 +506,7 @@ export default function DeskDashboard() {
         <div className={styles.columns}>
           <div className={styles.stack}>
             <Card
-              title="Desk settings"
+              title={t("settings.title")}
               className={`${styles.settingsCard} ${settingsDisabled ? styles.dimmed : ""}`}
               extra={
                 <Button
@@ -491,12 +516,12 @@ export default function DeskDashboard() {
                   onClick={() => void handleRefresh()}
                   disabled={settingsDisabled}
                 >
-                  Refresh
+                  {t("settings.refresh")}
                 </Button>
               }
             >
               <div className={styles.settingsRow}>
-                <Text className={styles.settingsLabel}>Display units</Text>
+                <Text className={styles.settingsLabel}>{t("settings.displayUnits")}</Text>
                 <Segmented
                   value={unit}
                   disabled={settingsDisabled}
@@ -509,11 +534,11 @@ export default function DeskDashboard() {
               </div>
 
               <div className={styles.settingsRow}>
-                <Text className={styles.settingsLabel}>Sit / stand line</Text>
+                <Text className={styles.settingsLabel}>{t("settings.sitStandLine")}</Text>
                 <div className={styles.lineControl}>
                   <InputNumber<number>
                     className={styles.lineInput}
-                    aria-label="Sit/stand height line"
+                    aria-label={t("settings.sitStandLineAria")}
                     value={lineInput}
                     onChange={(value) => setLineInput(typeof value === "number" ? value : null)}
                     placeholder={linePlaceholder}
@@ -525,13 +550,13 @@ export default function DeskDashboard() {
                 </div>
               </div>
               <Text type="secondary" className={styles.lineHint}>
-                Below the line is Sit, at or above is Stand. Save applies this line and recalculates all activity.
+                {t("settings.lineHint")}
               </Text>
 
               <div className={styles.settingsRow}>
-                <Text className={styles.settingsLabel}>Height limit</Text>
+                <Text className={styles.settingsLabel}>{t("settings.heightLimits")}</Text>
                 <div className={styles.switchControl}>
-                  <span className={styles.switchState}>{limitsOn ? "On" : "Off"}</span>
+                  <span className={styles.switchState}>{limitsOn ? t("settings.on") : t("settings.off")}</span>
                   <Switch
                     checked={limitsOn}
                     disabled={settingsDisabled}
@@ -543,12 +568,12 @@ export default function DeskDashboard() {
               <div className={styles.limitFields}>
                 <div className={styles.field}>
                   <label htmlFor="limit-min" className={styles.fieldLabel}>
-                    Min
+                    {t("settings.min")}
                   </label>
                   <div className={styles.fieldControl}>
                     <InputNumber<number>
                       id="limit-min"
-                      aria-label="Minimum height"
+                      aria-label={t("settings.minAria")}
                       value={minInput}
                       onChange={(value) => setMinInput(typeof value === "number" ? value : null)}
                       placeholder={minPlaceholder}
@@ -561,12 +586,12 @@ export default function DeskDashboard() {
                 </div>
                 <div className={styles.field}>
                   <label htmlFor="limit-max" className={styles.fieldLabel}>
-                    Max
+                    {t("settings.max")}
                   </label>
                   <div className={styles.fieldControl}>
                     <InputNumber<number>
                       id="limit-max"
-                      aria-label="Maximum height"
+                      aria-label={t("settings.maxAria")}
                       value={maxInput}
                       onChange={(value) => setMaxInput(typeof value === "number" ? value : null)}
                       placeholder={maxPlaceholder}
@@ -586,7 +611,7 @@ export default function DeskDashboard() {
                 disabled={settingsDisabled}
                 onClick={() => handleSave()}
               >
-                Save
+                {t("settings.save")}
               </Button>
 
               <Text type="secondary" className={styles.settingsNote}>
@@ -596,7 +621,7 @@ export default function DeskDashboard() {
           </div>
 
           <div className={styles.stack}>
-            <HourlyDistributionChart hourly={hourly} />
+            <HourlyDistributionChart hourly={hourly} t={t} />
           </div>
         </div>
       </div>

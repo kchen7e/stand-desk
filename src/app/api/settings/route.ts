@@ -29,18 +29,18 @@ export async function POST(request: Request) {
 
     if (action === "set_unit") {
       if (data.unit !== "cm" && data.unit !== "in") {
-        return Response.json({ success: false, error: "Invalid unit" });
+        return Response.json({ success: false, error: "Invalid unit." });
       }
     } else if (!ACTIONS.has(action)) {
-      return Response.json({ success: false, error: "Unknown action" });
+      return Response.json({ success: false, error: "Unknown action." });
     }
 
     if (rt.limitsSaveInProgress) {
-      return Response.json({ success: false, error: "A height-limit save is in progress" });
+      return Response.json({ success: false, error: "Height limits are being saved." });
     }
 
     if (!(await rt.ensureConnected())) {
-      return Response.json({ success: false, error: "Could not connect to desk." });
+      return Response.json({ success: false, error: "Could not connect to the desk." });
     }
 
     if (rt.isHolding()) await rt.stopHold();
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       const minMm = Number(data.min_mm);
       const maxMm = Number(data.max_mm);
       if (!Number.isFinite(minMm) || !Number.isFinite(maxMm)) {
-        return Response.json({ success: false, error: "min_mm and max_mm are required" });
+        return Response.json({ success: false, error: "Enter a minimum and a maximum height." });
       }
       const error = await rt.saveHeightLimits(Math.round(minMm), Math.round(maxMm));
       if (error) {

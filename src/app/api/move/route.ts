@@ -15,10 +15,10 @@ export async function POST(request: Request) {
 
     if (data.action === "start") {
       if (data.direction !== "up" && data.direction !== "down") {
-        return Response.json({ success: false, error: "Invalid direction" });
+        return Response.json({ success: false, error: "Invalid direction." });
       }
       if (!(await rt.ensureConnected())) {
-        return Response.json({ success: false, error: "Could not connect to desk." });
+        return Response.json({ success: false, error: "Could not connect to the desk." });
       }
       const error = await rt.startHold(data.direction);
       if (error) return Response.json({ success: false, error });
@@ -27,17 +27,17 @@ export async function POST(request: Request) {
 
     if (data.action === "step") {
       if (data.direction !== "up" && data.direction !== "down") {
-        return Response.json({ success: false, error: "Invalid direction" });
+        return Response.json({ success: false, error: "Invalid direction." });
       }
       if (!(await rt.ensureConnected())) {
-        return Response.json({ success: false, error: "Could not connect to desk." });
+        return Response.json({ success: false, error: "Could not connect to the desk." });
       }
       const error = await rt.stepHold(data.direction);
       if (error) return Response.json({ success: false, error });
       return Response.json({ success: true });
     }
 
-    return Response.json({ success: false, error: "Unknown action" });
+    return Response.json({ success: false, error: "Unknown action." });
   } catch (error) {
     return Response.json({
       success: false,

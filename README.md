@@ -35,6 +35,7 @@ try to own the same BLE desk connection.
 ## What it does
 
 - Real-time height readout, with cm / in display units
+- English / 中文 interface with a header language toggle
 - Stacked Up / Down arrow buttons: a single click sends one 150 ms direction tick (the smallest move unit), press and hold for continuous movement, and release to stop (no Stop button)
 - The web Sit/Stand preset buttons are gone - use the physical buttons on the desk
 - Desk settings: display units, a configurable Sit/stand height line, On/Off height limits, blank Min/Max inputs with the desk's current values as placeholders, and Save
@@ -148,6 +149,7 @@ src/
     Providers.tsx     antd dark theme
   lib/
     desk.ts           API types and unit helpers
+    i18n.ts           English/Chinese UI dictionary and translator
     use-desk.ts       EventSource client and actions hook
     server/
       desk-events.ts  in-process status event bus for SSE subscribers

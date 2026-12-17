@@ -1,6 +1,6 @@
 export type DeskPosture = "sitting" | "standing";
 
-/** Small line-art figures for the Current height card. */
+/** Small line-art figures for the Current Height card. */
 export default function PostureIcon({
   posture,
   size = 16,

@@ -221,7 +221,7 @@ export class DeskRuntime {
 
     const found = await this.scanForDesk(10_000);
     if (!found) {
-      throw new Error("Desk not found. Make sure it's powered on and press a button to wake it.");
+      throw new Error("Desk not found. Make sure it is powered on and press a button on the desk to wake it.");
     }
     return noble.connectAsync(found.id, { timeout: 20_000 });
   }
@@ -247,7 +247,7 @@ export class DeskRuntime {
       const input = characteristics.find((c) => shortUuid(c.uuid) === variant!.inputCharUuid);
       const output = characteristics.find((c) => shortUuid(c.uuid) === variant!.outputCharUuid);
       if (!input || !output) {
-        throw new Error(`Desk characteristics for ${variant.name} were not found`);
+        throw new Error(`Desk characteristics for ${variant.name} were not found.`);
       }
 
       this.peripheral = peripheral;
@@ -357,7 +357,7 @@ export class DeskRuntime {
   private async sendProtocolCommand(command: ProtocolCommand): Promise<boolean> {
     const config = this.variant;
     const input = this.inputChar;
-    if (!this.isConnected() || !config || !input) throw new Error("Not connected to desk");
+    if (!this.isConnected() || !config || !input) throw new Error("Not connected to the desk.");
 
     try {
       if (config.requiresWake) await this.sendWakeSequence();
@@ -373,14 +373,14 @@ export class DeskRuntime {
   }
 
   public async sendDeskCommand(command: string): Promise<boolean> {
-    if (!this.isConnected() || !this.variant) throw new Error("Not connected to desk");
+    if (!this.isConnected() || !this.variant) throw new Error("Not connected to the desk.");
     if (!(command in COMMAND_PACKETS)) return false;
     return this.sendProtocolCommand(command as ProtocolCommand);
   }
 
   public async sendSettingPacket(opcode: number, payload: Buffer = Buffer.alloc(0)): Promise<void> {
     if (!this.isConnected() || !this.inputChar || !this.variant) {
-      throw new Error("Not connected to desk");
+      throw new Error("Not connected to the desk.");
     }
     const packet = createCommandPacket(opcode, payload);
     if (this.variant.requiresWake) await this.sendWakeSequence();
@@ -440,15 +440,15 @@ export class DeskRuntime {
    * timeout. Returns null on success, or an error message.
    */
   public async startHold(direction: HoldDirection): Promise<string | null> {
-    if (!this.isConnected()) return "Not connected to desk";
-    if (this.limitsSaveInProgress) return "A height-limit save is in progress";
+    if (!this.isConnected()) return "Not connected to the desk.";
+    if (this.limitsSaveInProgress) return "Height limits are being saved.";
     if (this.holdPromise) {
-      return this.holdDirection === direction ? null : "The desk is already moving";
+      return this.holdDirection === direction ? null : "The desk is already moving.";
     }
-    if (this.heightMm <= 0) return "No height reading from the desk yet";
-    if (this.limitFlags === null) return "Height limits are not loaded yet";
+    if (this.heightMm <= 0) return "No height reading from the desk yet.";
+    if (this.limitFlags === null) return "Height limits are not loaded yet.";
     if (this.atOrPastLimit(direction)) {
-      return direction === "up" ? "Maximum height limit reached" : "Minimum height limit reached";
+      return direction === "up" ? "Maximum height limit reached." : "Minimum height limit reached.";
     }
 
     this.holdDirection = direction;
@@ -471,21 +471,21 @@ export class DeskRuntime {
 
   /** Send exactly one direction tick — the smallest move unit. */
   public async stepHold(direction: HoldDirection): Promise<string | null> {
-    if (!this.isConnected()) return "Not connected to desk";
-    if (this.limitsSaveInProgress) return "A height-limit save is in progress";
-    if (this.holdPromise) return "The desk is already moving";
-    if (this.heightMm <= 0) return "No height reading from the desk yet";
-    if (this.limitFlags === null) return "Height limits are not loaded yet";
+    if (!this.isConnected()) return "Not connected to the desk.";
+    if (this.limitsSaveInProgress) return "Height limits are being saved.";
+    if (this.holdPromise) return "The desk is already moving.";
+    if (this.heightMm <= 0) return "No height reading from the desk yet.";
+    if (this.limitFlags === null) return "Height limits are not loaded yet.";
     if (this.atOrPastLimit(direction)) {
-      return direction === "up" ? "Maximum height limit reached" : "Minimum height limit reached";
+      return direction === "up" ? "Maximum height limit reached." : "Minimum height limit reached.";
     }
 
     try {
       await this.sendWakeSequence();
       if (this.atOrPastLimit(direction)) {
-        return direction === "up" ? "Maximum height limit reached" : "Minimum height limit reached";
+        return direction === "up" ? "Maximum height limit reached." : "Minimum height limit reached.";
       }
-      if (!this.inputChar || !this.isConnected()) return "Not connected to desk";
+      if (!this.inputChar || !this.isConnected()) return "Not connected to the desk.";
       await this.inputChar.writeAsync(COMMAND_PACKETS[direction], true);
       return null;
     } catch (error) {
@@ -570,11 +570,11 @@ export class DeskRuntime {
    * Returns null on success, or an error string.
    */
   public async saveHeightLimits(minMm: number, maxMm: number): Promise<string | null> {
-    if (this.limitsSaveInProgress) return "A height-limit save is already in progress";
+    if (this.limitsSaveInProgress) return "Height limits are already being saved.";
     if (!(minMm >= 300 && minMm < maxMm && maxMm <= 2000)) {
-      return "Limits must satisfy 30 cm <= min < max <= 200 cm";
+      return "Height limits must be between 30 and 200 cm, with the minimum below the maximum.";
     }
-    if (this.heightMm <= 0) return "No height reading from the desk yet";
+    if (this.heightMm <= 0) return "No height reading from the desk yet.";
 
     const startMm = Math.round(this.heightMm);
     this.limitsSaveInProgress = true;
@@ -590,14 +590,14 @@ export class DeskRuntime {
 
       await this.sendSettingPacket(0x1b, u16be(minMm));
       if (!(await this.waitForHeight(minMm))) {
-        return this.limitsSaveAbort ? "Cancelled" : "Desk did not reach the new minimum height";
+        return this.limitsSaveAbort ? "Cancelled." : "The desk did not reach the new minimum height.";
       }
       await this.sendSettingPacket(0x22);
       await delay(300);
 
       await this.sendSettingPacket(0x1b, u16be(maxMm));
       if (!(await this.waitForHeight(maxMm))) {
-        return this.limitsSaveAbort ? "Cancelled" : "Desk did not reach the new maximum height";
+        return this.limitsSaveAbort ? "Cancelled." : "The desk did not reach the new maximum height.";
       }
       await this.sendSettingPacket(0x21);
       await delay(300);

@@ -17,6 +17,7 @@ import {
   type SettingsAction,
   type SettingsResponse,
 } from "./desk";
+import { localizeServerMessage, type Translator } from "./i18n";
 
 const SETTINGS_STABLE_MS = 5_000;
 
@@ -33,7 +34,7 @@ interface DeskSnapshot {
  * and sends incremental activity deltas (changed days/hours only). The hook
  * does not poll /api/status or /api/activity.
  */
-export function useDesk() {
+export function useDesk(t: Translator) {
   const { message } = App.useApp();
 
   const [status, setStatus] = useState<DeskStatus | null>(null);
@@ -66,18 +67,18 @@ export function useDesk() {
         const data = await postJson<SettingsResponse>("/api/settings", payload);
         if (data.settings) setSettings(data.settings);
         if (data.success) return true;
-        if (!quiet) message.error(data.error || "The desk rejected that settings change.");
+        if (!quiet) message.error(localizeServerMessage(data.error, t, "errors.settingsRejected"));
         return false;
       } catch (error) {
         console.error("Settings request failed", error);
-        if (!quiet) message.error("Could not reach the desk service.");
+        if (!quiet) message.error(t("errors.serviceUnreachable"));
         return false;
       } finally {
         ref.current.settingsBusy = false;
         setSettingsBusy(false);
       }
     },
-    [message],
+    [message, t],
   );
 
   /** Apply a status snapshot from the SSE snapshot or a pushed status event. */
@@ -201,7 +202,7 @@ export function useDesk() {
               holdRef.current = null;
               setHoldingDirection(null);
             }
-            message.error(data.error || "Could not start moving.");
+            message.error(localizeServerMessage(data.error, t, "errors.startMoving"));
           }
         } catch (error) {
           console.error("Could not start moving", error);
@@ -209,11 +210,11 @@ export function useDesk() {
             holdRef.current = null;
             setHoldingDirection(null);
           }
-          message.error("Could not reach the desk service.");
+          message.error(t("errors.serviceUnreachable"));
         }
       });
     },
-    [message],
+    [message, t],
   );
 
   const stopHold = useCallback(() => {
@@ -242,17 +243,17 @@ export function useDesk() {
             action: "step",
             direction,
           });
-          if (!data.success) message.error(data.error || "Could not move the desk.");
+          if (!data.success) message.error(localizeServerMessage(data.error, t, "errors.moveDesk"));
         } catch (error) {
           console.error("Single-step move failed", error);
-          message.error("Could not reach the desk service.");
+          message.error(t("errors.serviceUnreachable"));
         } finally {
           pendingSteps.current -= 1;
           if (pendingSteps.current === 0) setSteppingDirection(null);
         }
       });
     },
-    [message],
+    [message, t],
   );
 
   const setUnit = useCallback(
@@ -284,15 +285,15 @@ export function useDesk() {
         });
         if (data.activity) setActivity(data.activity);
         if (data.success) return true;
-        message.error(data.error || "Could not update the sit/stand line.");
+        message.error(localizeServerMessage(data.error, t, "errors.updateLine"));
         return false;
       } catch (error) {
-        console.error("Could not update the sit/stand line", error);
-        message.error("Could not reach the desk service.");
+        console.error("Could not update the Sit / Stand Line", error);
+        message.error(t("errors.serviceUnreachable"));
         return false;
       }
     },
-    [message],
+    [message, t],
   );
 
   const settingsDisabled =

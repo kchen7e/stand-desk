@@ -9,6 +9,7 @@ const fontFamily =
 export default function Providers({ children }: { children: ReactNode }) {
   return (
     <ConfigProvider
+      button={{ autoInsertSpace: false }}
       theme={{
         algorithm: theme.darkAlgorithm,
         token: {

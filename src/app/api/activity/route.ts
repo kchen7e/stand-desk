@@ -15,10 +15,10 @@ export async function POST(request: Request) {
     const data = (await request.json()) as { threshold_mm?: unknown };
     const threshold = data.threshold_mm;
     if (typeof threshold !== "number" || !Number.isFinite(threshold)) {
-      return Response.json({ success: false, error: "Enter a height for the sit/stand line." });
+      return Response.json({ success: false, error: "Enter a height for the Sit / Stand Line." });
     }
     if (threshold < 300 || threshold > 2000) {
-      return Response.json({ success: false, error: "The sit/stand line must be between 30 and 200 cm." });
+      return Response.json({ success: false, error: "The Sit / Stand Line must be between 30 and 200 cm." });
     }
     setSitStandThresholdMm(threshold);
     return Response.json({
