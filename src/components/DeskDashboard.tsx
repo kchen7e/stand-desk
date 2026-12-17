@@ -17,12 +17,14 @@ import {
   Segmented,
   Switch,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
   ColumnHeightOutlined,
+  InfoCircleOutlined,
   LinkOutlined,
   ReloadOutlined,
   SwapOutlined,
@@ -73,6 +75,7 @@ export default function DeskDashboard() {
   const [maxInput, setMaxInput] = useState<number | null>(null);
   const [lineInput, setLineInput] = useState<number | null>(null);
   const [dailyFlipped, setDailyFlipped] = useState(false);
+  const [settingsFlipped, setSettingsFlipped] = useState(false);
 
   useEffect(() => {
     document.documentElement.lang = language === "zh" ? "zh-CN" : "en-GB";
@@ -81,6 +84,7 @@ export default function DeskDashboard() {
 
   const connected = status?.connected ?? false;
   const unit: DeskUnit = settings?.unit ?? status?.unit ?? "cm";
+  const unitLabel = t(unit === "cm" ? "unit.cm" : "unit.in");
   const hasHeight = connected && !!status?.height;
   const heightText = hasHeight ? formatDisplayNumber(status!.height!, unit) : "--";
   const limitsOn = limitsEnabled(settings);
@@ -194,12 +198,12 @@ export default function DeskDashboard() {
       title: t("modal.saveTitle"),
       content:
         thresholdText === null
-          ? t("modal.saveContent", { min: minText, max: maxText, unit })
+          ? t("modal.saveContent", { min: minText, max: maxText, unit: unitLabel })
           : t("modal.saveContentWithLine", {
               threshold: thresholdText,
               min: minText,
               max: maxText,
-              unit,
+              unit: unitLabel,
             }),
       okText: t("modal.saveOk"),
       cancelText: t("modal.cancel"),
@@ -325,6 +329,7 @@ export default function DeskDashboard() {
       if (event.key === " " || event.key === "Enter") endPress();
     },
     onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>) => event.preventDefault(),
+    onClick: (event: ReactMouseEvent<HTMLButtonElement>) => event.stopPropagation(),
   });
 
   return (
@@ -366,62 +371,242 @@ export default function DeskDashboard() {
         </header>
 
         <section className={styles.topGrid}>
-          <Card className={styles.primaryGroup}>
-            <Card
-              className={styles.heightCard}
-              title={<span className={styles.eyebrow}>{t("height.title")}</span>}
-            >
-              {posture ? (
-                <span
-                  className={`${styles.posture} ${
-                    posture === "standing" ? styles.postureStanding : styles.postureSitting
-                  }`}
-                  title={t(posture === "standing" ? "posture.above" : "posture.below")}
+          <div className={`${styles.settingsFlip} ${settingsFlipped ? styles.flipped : ""}`}>
+            <div className={styles.flipInner}>
+              <div
+                className={`${styles.flipFace} ${styles.flipFront}`}
+                aria-hidden={settingsFlipped}
+                inert={settingsFlipped}
+                onClick={() => setSettingsFlipped(true)}
+              >
+                <Card className={styles.primaryGroup}>
+                  <Card
+                    className={styles.heightCard}
+                    title={<span className={styles.eyebrow}>{t("height.title")}</span>}
+                  >
+                    {posture ? (
+                      <span
+                        className={`${styles.posture} ${
+                          posture === "standing" ? styles.postureStanding : styles.postureSitting
+                        }`}
+                        title={t(posture === "standing" ? "posture.above" : "posture.below")}
+                      >
+                        <PostureIcon posture={posture} size={22} />
+                        {t(posture === "standing" ? "posture.standing" : "posture.sitting")}
+                      </span>
+                    ) : null}
+                    <div className={styles.heightRow}>
+                      <span className={styles.heightNumber}>{heightText}</span>
+                      <span className={styles.heightUnit}>{unitLabel}</span>
+                    </div>
+                    <Text type="secondary" className={styles.heightNote}>
+                      {heightNote}
+                    </Text>
+                  </Card>
+
+                  <Card
+                    title={t("controls.title")}
+                    className={styles.controlCard}
+                    extra={
+                      <button
+                        type="button"
+                        className={styles.flipHint}
+                        aria-label={t("settings.showSettings")}
+                        title={t("settings.showSettings")}
+                        tabIndex={settingsFlipped ? -1 : 0}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setSettingsFlipped(true);
+                        }}
+                      >
+                        <span className={styles.flipHintLabel}>{t("settings.title")}</span> <SwapOutlined />
+                      </button>
+                    }
+                  >
+                    <div className={styles.controlStack}>
+                      <div className={styles.directionButtons}>
+                        <Button
+                          type="primary"
+                          size="large"
+                          icon={<ArrowUpOutlined />}
+                          className={holdingDirection === "up" ? styles.held : ""}
+                          disabled={directionLocked || (holdingDirection !== null && holdingDirection !== "up")}
+                          {...holdHandlers("up")}
+                        >
+                          <span className={styles.directionLabel}>{t("controls.up")}</span>
+                        </Button>
+                        <Button
+                          type="primary"
+                          size="large"
+                          icon={<ArrowDownOutlined />}
+                          className={holdingDirection === "down" ? styles.held : ""}
+                          disabled={directionLocked || (holdingDirection !== null && holdingDirection !== "down")}
+                          {...holdHandlers("down")}
+                        >
+                          <span className={styles.directionLabel}>{t("controls.down")}</span>
+                        </Button>
+                      </div>
+
+                      <Text type="secondary" className={styles.controlHint}>
+                        {movementHint}
+                      </Text>
+                    </div>
+                  </Card>
+                </Card>
+              </div>
+
+              <div
+                className={`${styles.flipFace} ${styles.flipBack}`}
+                aria-hidden={!settingsFlipped}
+                inert={!settingsFlipped}
+                onClick={() => setSettingsFlipped(false)}
+              >
+                <Card
+                  title={t("settings.title")}
+                  className={`${styles.settingsBackCard} ${settingsDisabled ? styles.dimmed : ""}`}
+                  extra={
+                    <span
+                      className={styles.cardHeadActions}
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <Button
+                        type="text"
+                        size="small"
+                        icon={<ReloadOutlined />}
+                        onClick={() => void handleRefresh()}
+                        disabled={settingsDisabled}
+                      >
+                        {t("settings.refresh")}
+                      </Button>
+                      <button
+                        type="button"
+                        className={styles.flipHint}
+                        aria-label={t("settings.showControls")}
+                        title={t("settings.showControls")}
+                        tabIndex={settingsFlipped ? 0 : -1}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setSettingsFlipped(false);
+                        }}
+                      >
+                        <span className={styles.flipHintLabel}>{t("controls.title")}</span> <SwapOutlined />
+                      </button>
+                    </span>
+                  }
                 >
-                  <PostureIcon posture={posture} size={22} />
-                  {t(posture === "standing" ? "posture.standing" : "posture.sitting")}
-                </span>
-              ) : null}
-              <div className={styles.heightRow}>
-                <span className={styles.heightNumber}>{heightText}</span>
-                <span className={styles.heightUnit}>{unit}</span>
-              </div>
-              <Text type="secondary" className={styles.heightNote}>
-                {heightNote}
-              </Text>
-            </Card>
-
-            <Card title={t("controls.title")} className={styles.controlCard}>
-              <div className={styles.controlStack}>
-                <div className={styles.directionButtons}>
-                  <Button
-                    type="primary"
-                    size="large"
-                    icon={<ArrowUpOutlined />}
-                    className={holdingDirection === "up" ? styles.held : ""}
-                    disabled={directionLocked || (holdingDirection !== null && holdingDirection !== "up")}
-                    {...holdHandlers("up")}
+                  <div
+                    className={styles.settingsScroll}
+                    onClick={(event) => event.stopPropagation()}
                   >
-                    <span className={styles.directionLabel}>{t("controls.up")}</span>
-                  </Button>
-                  <Button
-                    type="primary"
-                    size="large"
-                    icon={<ArrowDownOutlined />}
-                    className={holdingDirection === "down" ? styles.held : ""}
-                    disabled={directionLocked || (holdingDirection !== null && holdingDirection !== "down")}
-                    {...holdHandlers("down")}
-                  >
-                    <span className={styles.directionLabel}>{t("controls.down")}</span>
-                  </Button>
-                </div>
+                    <div className={styles.settingsRow}>
+                      <Text className={styles.settingsLabel}>{t("settings.displayUnits")}</Text>
+                      <Segmented
+                        value={unit}
+                        disabled={settingsDisabled}
+                        options={[
+                          { label: t("unit.cm"), value: "cm" },
+                          { label: t("unit.in"), value: "in" },
+                        ]}
+                        onChange={(value) => void handleUnitChange(value as DeskUnit)}
+                      />
+                    </div>
 
-                <Text type="secondary" className={styles.controlHint}>
-                  {movementHint}
-                </Text>
+                    <div className={styles.settingsRow}>
+                      <span className={styles.settingsLabelRow}>
+                        <Text className={styles.settingsLabel}>{t("settings.sitStandLine")}</Text>
+                        <Tooltip title={t("settings.lineHint")} trigger={["hover", "focus"]}>
+                          <button
+                            type="button"
+                            className={styles.infoHint}
+                            aria-label={t("settings.lineHintAria")}
+                          >
+                            <InfoCircleOutlined />
+                          </button>
+                        </Tooltip>
+                      </span>
+                      <div className={styles.lineControl}>
+                        <InputNumber<number>
+                          className={styles.lineInput}
+                          aria-label={t("settings.sitStandLineAria")}
+                          value={lineInput}
+                          onChange={(value) => setLineInput(typeof value === "number" ? value : null)}
+                          placeholder={linePlaceholder}
+                          controls={false}
+                          step={0.1}
+                          disabled={settingsDisabled}
+                        />
+                        <span className={styles.fieldUnit}>{unitLabel}</span>
+                      </div>
+                    </div>
+                    <div className={styles.settingsRow}>
+                      <Text className={styles.settingsLabel}>{t("settings.heightLimits")}</Text>
+                      <div className={styles.switchControl}>
+                        <span className={styles.switchState}>{limitsOn ? t("settings.on") : t("settings.off")}</span>
+                        <Switch
+                          checked={limitsOn}
+                          disabled={settingsDisabled}
+                          onChange={(checked) => handleToggleLimits(checked)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className={styles.limitFields}>
+                      <div className={styles.field}>
+                        <label htmlFor="limit-min" className={styles.fieldLabel}>
+                          {t("settings.min")}
+                        </label>
+                        <div className={styles.fieldControl}>
+                          <InputNumber<number>
+                            id="limit-min"
+                            aria-label={t("settings.minAria")}
+                            value={minInput}
+                            onChange={(value) => setMinInput(typeof value === "number" ? value : null)}
+                            placeholder={minPlaceholder}
+                            disabled={settingsDisabled}
+                            controls={false}
+                            step={0.1}
+                          />
+                          <span className={styles.fieldUnit}>{unitLabel}</span>
+                        </div>
+                      </div>
+                      <div className={styles.field}>
+                        <label htmlFor="limit-max" className={styles.fieldLabel}>
+                          {t("settings.max")}
+                        </label>
+                        <div className={styles.fieldControl}>
+                          <InputNumber<number>
+                            id="limit-max"
+                            aria-label={t("settings.maxAria")}
+                            value={maxInput}
+                            onChange={(value) => setMaxInput(typeof value === "number" ? value : null)}
+                            placeholder={maxPlaceholder}
+                            disabled={settingsDisabled}
+                            controls={false}
+                            step={0.1}
+                          />
+                          <span className={styles.fieldUnit}>{unitLabel}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <Button
+                      type="primary"
+                      block
+                      className={styles.saveButton}
+                      disabled={settingsDisabled}
+                      onClick={() => handleSave()}
+                    >
+                      {t("settings.save")}
+                    </Button>
+
+                    <Text type="secondary" className={styles.settingsNote}>
+                      {settingsHint}
+                    </Text>
+                  </div>
+                </Card>
               </div>
-            </Card>
-          </Card>
+            </div>
+          </div>
 
           <div className={`${styles.dailyFlip} ${dailyFlipped ? styles.flipped : ""}`}>
             <div className={styles.flipInner}>
@@ -439,6 +624,7 @@ export default function DeskDashboard() {
                       type="button"
                       className={styles.flipHint}
                       aria-label={t("charts.showRecent")}
+                      title={t("charts.showRecent")}
                       tabIndex={dailyFlipped ? -1 : 0}
                       onClick={(event) => {
                         event.stopPropagation();
@@ -464,6 +650,7 @@ export default function DeskDashboard() {
                       type="button"
                       className={styles.flipHint}
                       aria-label={t("charts.showDaily")}
+                      title={t("charts.showDaily")}
                       tabIndex={dailyFlipped ? 0 : -1}
                       onClick={(event) => {
                         event.stopPropagation();
@@ -507,127 +694,7 @@ export default function DeskDashboard() {
           </div>
         </section>
 
-        <div className={styles.columns}>
-          <div className={styles.stack}>
-            <Card
-              title={t("settings.title")}
-              className={`${styles.settingsCard} ${settingsDisabled ? styles.dimmed : ""}`}
-              extra={
-                <Button
-                  type="text"
-                  size="small"
-                  icon={<ReloadOutlined />}
-                  onClick={() => void handleRefresh()}
-                  disabled={settingsDisabled}
-                >
-                  {t("settings.refresh")}
-                </Button>
-              }
-            >
-              <div className={styles.settingsRow}>
-                <Text className={styles.settingsLabel}>{t("settings.displayUnits")}</Text>
-                <Segmented
-                  value={unit}
-                  disabled={settingsDisabled}
-                  options={[
-                    { label: "cm", value: "cm" },
-                    { label: "in", value: "in" },
-                  ]}
-                  onChange={(value) => void handleUnitChange(value as DeskUnit)}
-                />
-              </div>
-
-              <div className={styles.settingsRow}>
-                <Text className={styles.settingsLabel}>{t("settings.sitStandLine")}</Text>
-                <div className={styles.lineControl}>
-                  <InputNumber<number>
-                    className={styles.lineInput}
-                    aria-label={t("settings.sitStandLineAria")}
-                    value={lineInput}
-                    onChange={(value) => setLineInput(typeof value === "number" ? value : null)}
-                    placeholder={linePlaceholder}
-                    controls={false}
-                    step={0.1}
-                    disabled={settingsDisabled}
-                  />
-                  <span className={styles.fieldUnit}>{unit}</span>
-                </div>
-              </div>
-              <Text type="secondary" className={styles.lineHint}>
-                {t("settings.lineHint")}
-              </Text>
-
-              <div className={styles.settingsRow}>
-                <Text className={styles.settingsLabel}>{t("settings.heightLimits")}</Text>
-                <div className={styles.switchControl}>
-                  <span className={styles.switchState}>{limitsOn ? t("settings.on") : t("settings.off")}</span>
-                  <Switch
-                    checked={limitsOn}
-                    disabled={settingsDisabled}
-                    onChange={(checked) => handleToggleLimits(checked)}
-                  />
-                </div>
-              </div>
-
-              <div className={styles.limitFields}>
-                <div className={styles.field}>
-                  <label htmlFor="limit-min" className={styles.fieldLabel}>
-                    {t("settings.min")}
-                  </label>
-                  <div className={styles.fieldControl}>
-                    <InputNumber<number>
-                      id="limit-min"
-                      aria-label={t("settings.minAria")}
-                      value={minInput}
-                      onChange={(value) => setMinInput(typeof value === "number" ? value : null)}
-                      placeholder={minPlaceholder}
-                      disabled={settingsDisabled}
-                      controls={false}
-                      step={0.1}
-                    />
-                    <span className={styles.fieldUnit}>{unit}</span>
-                  </div>
-                </div>
-                <div className={styles.field}>
-                  <label htmlFor="limit-max" className={styles.fieldLabel}>
-                    {t("settings.max")}
-                  </label>
-                  <div className={styles.fieldControl}>
-                    <InputNumber<number>
-                      id="limit-max"
-                      aria-label={t("settings.maxAria")}
-                      value={maxInput}
-                      onChange={(value) => setMaxInput(typeof value === "number" ? value : null)}
-                      placeholder={maxPlaceholder}
-                      disabled={settingsDisabled}
-                      controls={false}
-                      step={0.1}
-                    />
-                    <span className={styles.fieldUnit}>{unit}</span>
-                  </div>
-                </div>
-              </div>
-
-              <Button
-                type="primary"
-                block
-                className={styles.saveButton}
-                disabled={settingsDisabled}
-                onClick={() => handleSave()}
-              >
-                {t("settings.save")}
-              </Button>
-
-              <Text type="secondary" className={styles.settingsNote}>
-                {settingsHint}
-              </Text>
-            </Card>
-          </div>
-
-          <div className={styles.stack}>
-            <HourlyDistributionChart hourly={hourly} t={t} />
-          </div>
-        </div>
+        <HourlyDistributionChart hourly={hourly} t={t} />
       </div>
     </div>
   );

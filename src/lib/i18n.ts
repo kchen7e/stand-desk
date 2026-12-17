@@ -12,6 +12,8 @@ const en = {
   "header.switchLanguage": "Switch to Chinese",
   "language.english": "English",
   "language.chinese": "中文",
+  "unit.cm": "cm",
+  "unit.in": "in",
 
   "height.title": "Current Height",
   "height.live": "Live from the desk controller",
@@ -59,6 +61,9 @@ const en = {
   "settings.sitStandLine": "Sit / Stand Line",
   "settings.lineHint":
     "Heights below the line count as Sit; heights at or above count as Stand. Saving this line recalculates all activity.",
+  "settings.showSettings": "Show Desk Settings",
+  "settings.showControls": "Show Desk Controls",
+  "settings.lineHintAria": "About the Sit / Stand Line",
   "settings.heightLimits": "Height Limits",
   "settings.min": "Min",
   "settings.max": "Max",
@@ -145,6 +150,8 @@ const zh: Record<MessageKey, string> = {
   "header.switchLanguage": "切换到英文",
   "language.english": "English",
   "language.chinese": "中文",
+  "unit.cm": "厘米",
+  "unit.in": "英寸",
 
   "height.title": "当前高度",
   "height.live": "实时读取自升降桌控制器",
@@ -192,6 +199,9 @@ const zh: Record<MessageKey, string> = {
   "settings.sitStandLine": "坐站分界线",
   "settings.lineHint":
     "低于分界线的计为坐，等于或高于分界线的计为站。保存此分界线会重新计算所有活动。",
+  "settings.showSettings": "显示升降桌设置",
+  "settings.showControls": "显示升降桌控制",
+  "settings.lineHintAria": "关于坐站分界线",
   "settings.heightLimits": "高度限制",
   "settings.min": "最低",
   "settings.max": "最高",
