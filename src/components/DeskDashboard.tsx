@@ -74,7 +74,7 @@ export default function DeskDashboard() {
   const [minInput, setMinInput] = useState<number | null>(null);
   const [maxInput, setMaxInput] = useState<number | null>(null);
   const [lineInput, setLineInput] = useState<number | null>(null);
-  const [dailyFlipped, setDailyFlipped] = useState(false);
+  const [hourlyFlipped, setDailyFlipped] = useState(false);
   const [settingsFlipped, setSettingsFlipped] = useState(false);
 
   useEffect(() => {
@@ -608,24 +608,24 @@ export default function DeskDashboard() {
             </div>
           </div>
 
-          <div className={`${styles.dailyFlip} ${dailyFlipped ? styles.flipped : ""}`}>
+          <div className={`${styles.hourlyFlip} ${hourlyFlipped ? styles.flipped : ""}`}>
             <div className={styles.flipInner}>
               <div
                 className={`${styles.flipFace} ${styles.flipFront}`}
-                aria-hidden={dailyFlipped}
+                aria-hidden={hourlyFlipped}
                 onClick={() => setDailyFlipped(true)}
               >
-                <DailyActivityChart
-                  daily={daily}
+                <HourlyDistributionChart
+                  hourly={hourly}
                   t={t}
-                  className={styles.dailyCard}
+                  className={styles.hourlyTopCard}
                   extra={
                     <button
                       type="button"
                       className={styles.flipHint}
                       aria-label={t("charts.showRecent")}
                       title={t("charts.showRecent")}
-                      tabIndex={dailyFlipped ? -1 : 0}
+                      tabIndex={hourlyFlipped ? -1 : 0}
                       onClick={(event) => {
                         event.stopPropagation();
                         setDailyFlipped(true);
@@ -639,7 +639,7 @@ export default function DeskDashboard() {
 
               <div
                 className={`${styles.flipFace} ${styles.flipBack}`}
-                aria-hidden={!dailyFlipped}
+                aria-hidden={!hourlyFlipped}
                 onClick={() => setDailyFlipped(false)}
               >
                 <Card
@@ -649,15 +649,15 @@ export default function DeskDashboard() {
                     <button
                       type="button"
                       className={styles.flipHint}
-                      aria-label={t("charts.showDaily")}
-                      title={t("charts.showDaily")}
-                      tabIndex={dailyFlipped ? 0 : -1}
+                      aria-label={t("charts.showHourly")}
+                      title={t("charts.showHourly")}
+                      tabIndex={hourlyFlipped ? 0 : -1}
                       onClick={(event) => {
                         event.stopPropagation();
                         setDailyFlipped(false);
                       }}
                     >
-                      <span className={styles.flipHintLabel}>{t("charts.dailyActivity")}</span> <SwapOutlined />
+                      <span className={styles.flipHintLabel}>{t("charts.hourlyDistribution")}</span> <SwapOutlined />
                     </button>
                   }
                 >
@@ -694,7 +694,7 @@ export default function DeskDashboard() {
           </div>
         </section>
 
-        <HourlyDistributionChart hourly={hourly} t={t} />
+        <DailyActivityChart daily={daily} t={t} />
       </div>
     </div>
   );

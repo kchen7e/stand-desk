@@ -45,7 +45,7 @@ try to own the same BLE desk connection.
   `/api/disconnect` pauses auto-connect until the next explicit connect.
 - Settings panel is disabled while connecting, waiting for a stable reading, or
   reading/saving settings
-- Daily and hourly activity charts in minutes (hover a Daily activity bar for that day's Sit/Stand minutes) and a recent activity list
+- Daily and hourly activity charts in minutes (hover a Daily activity bar for that day's Sit/Stand minutes); Hourly Distribution flips to the recent activity list, and the Desk Controls card flips to Desk Settings
 - Hold-to-move guard: 150 ms direction ticks, stop at the configured height limit (3 cm safety margin for the desk's deceleration), stall/timeout safety stops and automatic stop on release, blur or hidden tab
 - No 3D desk preview and no Memory 3/4 controls
 

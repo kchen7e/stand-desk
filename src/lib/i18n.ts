@@ -43,9 +43,9 @@ const en = {
   "charts.dailyEmpty": "No activity recorded yet.",
   "charts.recentEmpty": "No recent activity recorded yet.",
   "charts.recentActivity": "Recent Activity",
-  "charts.dailyActivity": "Daily Activity",
+  "charts.hourlyDistribution": "Hourly Distribution",
   "charts.showRecent": "Show Recent Activity",
-  "charts.showDaily": "Show Daily Activity",
+  "charts.showHourly": "Show Hourly Distribution",
 
   "weekday.sun": "Sun",
   "weekday.mon": "Mon",
@@ -181,9 +181,9 @@ const zh: Record<MessageKey, string> = {
   "charts.dailyEmpty": "尚未记录任何活动。",
   "charts.recentEmpty": "尚未记录最近活动。",
   "charts.recentActivity": "最近活动",
-  "charts.dailyActivity": "每日活动",
+  "charts.hourlyDistribution": "每小时活动分布",
   "charts.showRecent": "显示最近活动",
-  "charts.showDaily": "显示每日活动",
+  "charts.showHourly": "显示每小时活动分布",
 
   "weekday.sun": "周日",
   "weekday.mon": "周一",

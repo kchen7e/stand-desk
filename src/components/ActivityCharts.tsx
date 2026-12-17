@@ -112,9 +112,11 @@ export function DailyActivityChart({ daily, t, className, extra }: DailyActivity
 interface HourlyDistributionChartProps {
   hourly: HourlyStat[];
   t: Translator;
+  className?: string;
+  extra?: ReactNode;
 }
 
-export function HourlyDistributionChart({ hourly, t }: HourlyDistributionChartProps) {
+export function HourlyDistributionChart({ hourly, t, className, extra }: HourlyDistributionChartProps) {
   const hourlyData = hourly.map((item) => ({
     ...item,
     label: String(item.hour).padStart(2, "0"),
@@ -123,7 +125,11 @@ export function HourlyDistributionChart({ hourly, t }: HourlyDistributionChartPr
   }));
 
   return (
-    <Card title={t("charts.hourlyTitle")} className={styles.chartCard}>
+    <Card
+      title={t("charts.hourlyTitle")}
+      className={className ? `${styles.chartCard} ${className}` : styles.chartCard}
+      extra={extra}
+    >
       <div className={styles.chartBox} onClick={(event) => event.stopPropagation()}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={hourlyData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
