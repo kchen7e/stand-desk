@@ -33,11 +33,18 @@ interface ActivityChartsProps {
 }
 
 const toMinutes = (ms: number) => Math.round(ms / 6_000) / 10;
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function weekdayLabel(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const localDate = new Date(year, month - 1, day);
+  return `${WEEKDAYS[localDate.getDay()]} ${day}`;
+}
 
 export default function ActivityCharts({ daily, hourly }: ActivityChartsProps) {
-  const dailyData = daily.slice(-14).map((stat) => ({
+  const dailyData = daily.map((stat) => ({
     ...stat,
-    label: stat.date.slice(5),
+    label: weekdayLabel(stat.date),
     sit_minutes: toMinutes(stat.sit_ms),
     stand_minutes: toMinutes(stat.stand_ms),
   }));
@@ -50,7 +57,7 @@ export default function ActivityCharts({ daily, hourly }: ActivityChartsProps) {
 
   return (
     <>
-      <Card title="Daily activity (minutes)" className={styles.chartCard}>
+      <Card title="Daily activity (Mon-Sun, minutes)" className={styles.chartCard}>
         {dailyData.length === 0 ? (
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No activity recorded yet" />
         ) : (

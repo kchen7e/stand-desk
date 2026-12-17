@@ -329,6 +329,23 @@ function blankHourly(): HourlyStat[] {
   }));
 }
 
+/** Local Monday 00:00 for the week containing `date`. */
+function startOfWeekMonday(date: Date): Date {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  return start;
+}
+
+/** Monday → Sunday for the week containing `now`, with missing days zero-filled. */
+function buildWeekStats(daily: Map<string, DailyStat>, now: number): DailyStat[] {
+  const start = startOfWeekMonday(new Date(now));
+  return Array.from({ length: 7 }, (_, offset) => {
+    const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset);
+    const date = dateLabel(day);
+    return daily.get(date) ?? { date, sit_ms: 0, stand_ms: 0 };
+  });
+}
+
 export async function getActivityData(now = Date.now()): Promise<ActivityData> {
   const identity = getActiveDeskIdentity();
   const thresholdMm = getSitStandThresholdMm(identity);
@@ -424,7 +441,7 @@ export async function getActivityData(now = Date.now()): Promise<ActivityData> {
     previousTs = sample.ts;
   }
 
-  const dailyStats = [...daily.values()].sort((a, b) => a.date.localeCompare(b.date));
+  const dailyStats = buildWeekStats(daily, now);
 
   return {
     daily_stats: dailyStats,

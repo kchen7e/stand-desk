@@ -62,9 +62,10 @@ and the activity view is calculated in memory on each `/api/activity` request:
   change saves without moving the desk; if limits are also edited, the desk runs
   the usual travel sequence. Changing the line recalculates all history without
   rewriting samples.
-- The Daily activity chart shows minutes per day and the Hourly distribution chart
-  minutes per hour. Hover a Daily activity bar for that day's Sit and Stand
-  minutes.
+- The Daily activity chart shows the current week, Monday to Sunday, in minutes
+  (all seven days are always present, zero-filled where there is no data). Hover
+  a bar for that day's Sit and Stand minutes. The Hourly distribution chart shows
+  minutes per hour across all recorded days.
 - Recent activity lists the latest recorded changes (the side the desk moved to).
 - Gaps longer than 75 s are ignored (the server was not watching), so a closed
   dashboard does not count as time at the last height.
@@ -93,7 +94,7 @@ are no longer used. The database files are in `.gitignore`.
 | `/api/move` | POST | `start` / `step` with `direction` (`up` \| `down`), or `stop` — hold-to-move and single-step |
 | `/api/settings` | GET | Current unit + limit state |
 | `/api/settings` | POST | `refresh`, `set_unit`, `save_limits`, `clear_limits` |
-| `/api/activity` | GET | Daily/hourly time distributions (ms), recent side changes, current line |
+| `/api/activity` | GET | Current week (Mon–Sun) daily stats, hourly time distribution, recent side changes, current line |
 | `/api/activity` | POST | `{ "threshold_mm": 865 }` — set the Sit/stand line; returns recalculated activity |
 
 ## Scripts
