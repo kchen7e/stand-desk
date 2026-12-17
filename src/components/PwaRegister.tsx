@@ -15,6 +15,9 @@ export default function PwaRegister() {
   // request a standard desktop window; afterwards the browser remembers any
   // resize the user makes.
   useEffect(() => {
+    // The Chromium extension opens a popup that also reports standalone mode;
+    // it sets its own window size, so do not override it with the PWA default.
+    if (new URLSearchParams(window.location.search).get("source") === "extension") return;
     if (!isStandaloneDisplay()) return;
     try {
       if (window.localStorage.getItem(WINDOW_SIZED_KEY)) return;

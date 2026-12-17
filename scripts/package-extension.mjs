@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,7 +9,8 @@ const extensionDir = path.join(root, "extension");
 const manifestPath = path.join(extensionDir, "manifest.json");
 const requiredFiles = [
   "manifest.json",
-  "background.js",
+  "popup.html",
+  "popup.css",
   "icons/icon16.png",
   "icons/icon32.png",
   "icons/icon48.png",
@@ -32,7 +33,9 @@ if (typeof manifest.version !== "string" || manifest.version.length === 0) {
 const distDir = path.join(root, "dist");
 const zipPath = path.join(distDir, `standdesk-extension-v${manifest.version}.zip`);
 mkdirSync(distDir, { recursive: true });
-rmSync(zipPath, { force: true });
+for (const name of readdirSync(distDir)) {
+  if (/^standdesk-extension-v.*\.zip$/.test(name)) rmSync(path.join(distDir, name), { force: true });
+}
 
 const result = spawnSync("zip", ["-r", "-X", zipPath, ".", "-x", "*.DS_Store"], {
   cwd: extensionDir,

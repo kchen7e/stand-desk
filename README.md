@@ -47,13 +47,15 @@ manifest itself has no window-size field.)
 
 ### Browser extension (Chromium)
 
-The `extension/` folder is an unpacked Manifest V3 launcher for **Dia, Chrome
-and Edge**. Open `chrome://extensions`, enable **Developer mode**, click **Load
-unpacked**, and choose `extension/`. Clicking the StandDesk toolbar icon opens
-`http://localhost:3000` in a **1280×820** Chromium popup window (1280×788
-viewport); clicking again focuses the existing window. It is a launcher for the
-same local front end — the Next.js server must still be running. See
-[extension/README.md](extension/README.md).
+The `extension/` folder is an unpacked Manifest V3 action popup for **Dia,
+Chrome and Edge**. Open `chrome://extensions`, enable **Developer mode**, click
+**Load unpacked**, and choose the repo's `extension/` folder itself — not an
+extracted copy of the zip, because unpacked extensions are not auto-updated
+from a copied folder. Clicking the StandDesk toolbar icon
+opens a native **800×600** action popup that embeds the dashboard in an iframe;
+clicking away closes it, just like Bitwarden's toolbar popup. (Chrome caps
+action popups at 800×600, so this uses the narrower responsive layout.) It
+still requires the Next.js server. See [extension/README.md](extension/README.md).
 
 Run `pnpm build:extension` to produce `dist/standdesk-extension-v<version>.zip`;
 it first regenerates the extension's 16/32/48/128 icons from
@@ -198,7 +200,7 @@ are unused. Database files are gitignored.
 
 ```text
 docs/screenshot.png  the README screenshot
-extension/          unpacked Chromium launcher extension (1280×820 window)
+extension/          unpacked Chromium toolbar popup (800×600)
 public/
   sw.js               PWA service worker (network-first shell cache)
   icons/              PWA and Apple touch icons

@@ -10,12 +10,15 @@ the standalone PWA installation remains the Web App route.
    <http://localhost:3000>.
 2. Open `chrome://extensions` in Dia, Chrome or Edge.
 3. Turn on **Developer mode**, click **Load unpacked**, and select this
-   `extension` folder.
+   `extension` folder itself (not an extracted copy of a zip; unpacked
+   extensions are not auto-updated from copied folders).
 4. Pin **StandDesk** and click its toolbar icon.
 
-The first click opens <http://localhost:3000> in a **1280×820** Chromium popup
-window (no tab strip or address bar). Clicking the icon again focuses that same
-window. The Next.js server must be running for the dashboard to work.
+Clicking the toolbar icon opens a native **800×600** Chrome action popup that
+embeds <http://localhost:3000/?source=extension> in an iframe. Clicking away
+closes it, like Bitwarden's toolbar popup. Chrome caps action popups at
+800×600, so the dashboard uses its narrower responsive layout inside the popup.
+The Next.js server must be running for the dashboard to work.
 
 To refresh the icons and produce a shareable zip from the repository root, run:
 
