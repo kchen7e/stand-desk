@@ -108,6 +108,3 @@ export const WEB_PRESET_SWAP: Record<string, string> = {
   sit: "stand",
   stand: "sit",
 };
-
-export const ADDRESS_CACHE_FILE = ".desk_address";
-export const CONFIG_CACHE_FILE = ".desk_config";

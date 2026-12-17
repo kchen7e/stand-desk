@@ -1,9 +1,8 @@
 import noble, { type Characteristic, type Peripheral } from "@stoprocent/noble";
-import { promises as fs } from "node:fs";
 import type { DeskSettings, DeskStatus, DeskUnit, HoldDirection } from "@/lib/desk";
 import {
-  addressFilePath,
-  configFilePath,
+  getDeskIdentityForAddress,
+  getKnownDeskIdentities,
   SAMPLE_HEARTBEAT_MS,
   registerDeskConnection,
   recordHeightSample,
@@ -100,33 +99,6 @@ export class DeskRuntime {
     this.activityTimer = null;
   }
 
-  private async readCachedAddress(): Promise<string | null> {
-    try {
-      const address = (await fs.readFile(addressFilePath(), "utf8")).trim();
-      return address || null;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-      throw error;
-    }
-  }
-
-  private async cacheAddress(address: string): Promise<void> {
-    await fs.writeFile(addressFilePath(), address, "utf8");
-  }
-
-  private async readCachedVariant(): Promise<DeskVariant | null> {
-    try {
-      return variantForName(await fs.readFile(configFilePath(), "utf8"));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-      throw error;
-    }
-  }
-
-  private async cacheVariant(variant: DeskVariant): Promise<void> {
-    await fs.writeFile(configFilePath(), variant.name, "utf8");
-  }
-
   /** Connect to the desk, reusing a single in-flight attempt. */
   public async connect(): Promise<void> {
     if (this.isConnected()) return;
@@ -181,12 +153,12 @@ export class DeskRuntime {
   private async resolvePeripheral(): Promise<Peripheral> {
     await noble.waitForPoweredOnAsync();
 
-    const cached = await this.readCachedAddress();
-    if (cached) {
+    // Try every known address for this desk setup, most recently connected first.
+    for (const desk of getKnownDeskIdentities()) {
       try {
-        return await noble.connectAsync(nobleIdFromAddress(cached), { timeout: 20_000 });
+        return await noble.connectAsync(nobleIdFromAddress(desk.address), { timeout: 20_000 });
       } catch (error) {
-        console.warn("Cached desk address did not connect; scanning again:", error);
+        console.warn(`Known desk address ${desk.address} did not connect; trying the next option:`, error);
       }
     }
 
@@ -194,7 +166,6 @@ export class DeskRuntime {
     if (!found) {
       throw new Error("Desk not found. Make sure it's powered on and press a button to wake it.");
     }
-    await this.cacheAddress(found.id);
     return noble.connectAsync(found.id, { timeout: 20_000 });
   }
 
@@ -210,7 +181,10 @@ export class DeskRuntime {
         variant = variantForServiceUuid(service.uuid);
         if (variant) break;
       }
-      if (!variant) variant = await this.readCachedVariant();
+      if (!variant) {
+        const known = getDeskIdentityForAddress(peripheral.id);
+        if (known) variant = variantForName(known.variant);
+      }
       if (!variant) variant = DEFAULT_VARIANT;
 
       const input = characteristics.find((c) => shortUuid(c.uuid) === variant!.inputCharUuid);
@@ -231,7 +205,6 @@ export class DeskRuntime {
       registerDeskConnection(variant.name, peripheral.id);
       this.startActivityHeartbeat();
 
-      await this.cacheVariant(variant);
       console.log(`Connected to desk at ${peripheral.id} (${variant.name})`);
     } catch (error) {
       this.stopActivityHeartbeat();

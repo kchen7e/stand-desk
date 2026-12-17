@@ -74,11 +74,13 @@ and the activity view is calculated in memory on each `/api/activity` request:
 All state lives in this project root (override the directory with
 `DESK_DATA_DIR`):
 
-- `.desk_address` — cached CoreBluetooth UUID (copied from the parent project)
-- `.desk_config` — detected desk variant (`JIECANG_0xFE60` on this desk)
-- `.desk_activity.db` — SQLite height samples and the Sit/stand line setting
+- `.desk_activity.db` — the SQLite database: desk variants, known desk
+  addresses, per-desk settings and height samples (`-wal` / `-shm` are SQLite's
+  transient WAL files)
 
-The local `.desk_*` state files are in `.gitignore`.
+Known desk variants and addresses now live in the `desk_config` and
+`desk_addresses` tables; the old `.desk_address` and `.desk_config` text caches
+are no longer used. The database files are in `.gitignore`.
 
 ## HTTP API (App Router route handlers)
 

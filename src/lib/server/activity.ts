@@ -2,13 +2,16 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type { ActivityData, ActivityEntry, DailyStat, HourlyStat } from "@/lib/desk";
-import { ADDRESS_CACHE_FILE, CONFIG_CACHE_FILE, normalizeAddress } from "./protocol";
+import { normalizeAddress } from "./protocol";
 
 export const ACTIVITY_DB_FILE = ".desk_activity.db";
 export const DEFAULT_SIT_STAND_THRESHOLD_MM = 865;
 export const SAMPLE_HEARTBEAT_MS = 30_000;
 
 const MAX_SAMPLE_GAP_MS = 75_000;
+// Old text caches, read once by the legacy migration.
+const LEGACY_ADDRESS_FILE = ".desk_address";
+const LEGACY_CONFIG_FILE = ".desk_config";
 
 export interface DeskIdentity {
   variant: string;
@@ -18,14 +21,6 @@ export interface DeskIdentity {
 /** All local state lives in the Next project root (override with DESK_DATA_DIR). */
 export function dataDir(): string {
   return process.env.DESK_DATA_DIR ? path.resolve(process.env.DESK_DATA_DIR) : process.cwd();
-}
-
-export function addressFilePath(): string {
-  return path.join(dataDir(), ADDRESS_CACHE_FILE);
-}
-
-export function configFilePath(): string {
-  return path.join(dataDir(), CONFIG_CACHE_FILE);
 }
 
 export function activityDbFilePath(): string {
@@ -50,8 +45,8 @@ function tableExists(db: DatabaseSync, name: string): boolean {
 
 function readLegacyIdentity(): DeskIdentity | null {
   try {
-    const variant = readFileSync(configFilePath(), "utf8").trim();
-    const address = normalizeAddress(readFileSync(addressFilePath(), "utf8"));
+    const variant = readFileSync(path.join(dataDir(), LEGACY_CONFIG_FILE), "utf8").trim();
+    const address = normalizeAddress(readFileSync(path.join(dataDir(), LEGACY_ADDRESS_FILE), "utf8"));
     return variant && address ? { variant, address } : null;
   } catch {
     return null;
