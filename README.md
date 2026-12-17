@@ -30,6 +30,20 @@ Open <http://localhost:3000>.
 Do not run the old Python `desk_server.py` at the same time — both would try to
 own the same BLE desk connection.
 
+## Install as an app (PWA)
+
+With the server running on this Mac, open <http://localhost:3000> in Chrome or
+Edge and use the install icon in the address bar (or the browser's **Install
+app** menu). Safari users can use **File → Add to Dock**. The installed window
+is just the front end: keep `pnpm dev` or `pnpm start` running so the Next.js
+server can hold the BLE connection. Installing from another device requires
+serving the app over HTTPS; a plain `http://192.168…` address is not a valid
+install context. The service worker caches the app shell network-first and
+never caches `/api/*`, so desk data is always live. On its first standalone
+launch the app requests a centred **1280×820** desktop window; after that the
+browser remembers your own resize. (The web-app manifest itself has no
+window-size field.)
+
 ## Features
 
 ### Desk controls
@@ -163,16 +177,21 @@ are unused. Database files are gitignored.
 
 ```text
 docs/screenshot.png  the README screenshot
+public/
+  sw.js               PWA service worker (network-first shell cache)
+  icons/              PWA and Apple touch icons
 src/
   app/
     api/…             App Router route handlers (the backend)
-    layout.tsx        root layout, antd registry and theme provider
+    manifest.ts       web app manifest
+    layout.tsx        root layout, metadata, antd registry and theme provider
     page.tsx          renders the dashboard
     globals.css
   instrumentation.ts  server-startup auto-connect hook
   components/
     DeskDashboard.tsx main dashboard UI
     ActivityCharts.tsx recharts daily, weekly and hourly charts
+    PwaRegister.tsx   service-worker registration
     Providers.tsx     antd dark theme
   lib/
     desk.ts           API types and unit helpers
