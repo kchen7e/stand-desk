@@ -26,7 +26,8 @@ import {
   LinkOutlined,
   ReloadOutlined,
 } from "@ant-design/icons";
-import ActivityCharts from "./ActivityCharts";
+import { DailyActivityChart, HourlyDistributionChart } from "./ActivityCharts";
+import PostureIcon, { type DeskPosture } from "./PostureIcon";
 import {
   displayToMm,
   formatDisplayNumber,
@@ -73,6 +74,12 @@ export default function DeskDashboard() {
   const heightText = hasHeight ? formatDisplayNumber(status!.height!, unit) : "--";
   const limitsOn = limitsEnabled(settings);
   const limitsHint = limitsOn ? "Both limits are active." : "Set a min and max to turn the limit on.";
+  const posture: DeskPosture | null =
+    hasHeight && activity
+      ? status!.height! >= activity.sit_stand_threshold_mm
+        ? "standing"
+        : "sitting"
+      : null;
 
   const connectionLabel =
     connecting ? "Connecting..." : status === null ? "Checking..." : connected ? "Connected" : "Disconnected";
@@ -108,8 +115,8 @@ export default function DeskDashboard() {
   const directionLocked =
     settingsBusy || connecting || !connected || !settingsLoaded || steppingDirection !== null;
   const movementHint = limitsOn
-    ? "Click an arrow for one step, or press and hold to move; release to stop. Movement stops at your configured height limit."
-    : "Click an arrow for one step, or press and hold to move; release to stop. Height limits are off - only the desk's own limits apply.";
+    ? "Click for one step, hold to move, release to stop. Stops at your height limit."
+    : "Click for one step, hold to move, release to stop. Height limits are off.";
 
   const handleUnitChange = async (next: DeskUnit) => {
     if (next === unit || settingsDisabled) return;
@@ -325,23 +332,36 @@ export default function DeskDashboard() {
         </header>
 
         <section className={styles.topGrid}>
-          <Card className={styles.heightCard}>
-            <div>
-              <Text className={styles.eyebrow}>Current height</Text>
+          <Card className={styles.primaryGroup}>
+            <Card
+              className={styles.heightCard}
+              title={<span className={styles.eyebrow}>Current height</span>}
+            >
+              {posture ? (
+                <span
+                  className={`${styles.posture} ${
+                    posture === "standing" ? styles.postureStanding : styles.postureSitting
+                  }`}
+                  title={
+                    posture === "standing"
+                      ? "Above the sit/stand line"
+                      : "Below the sit/stand line"
+                  }
+                >
+                  <PostureIcon posture={posture} size={22} />
+                  {posture === "standing" ? "Standing" : "Sitting"}
+                </span>
+              ) : null}
               <div className={styles.heightRow}>
                 <span className={styles.heightNumber}>{heightText}</span>
                 <span className={styles.heightUnit}>{unit}</span>
               </div>
-            </div>
-            <Text type="secondary" className={styles.heightNote}>
-              {heightNote}
-            </Text>
-          </Card>
-        </section>
+              <Text type="secondary" className={styles.heightNote}>
+                {heightNote}
+              </Text>
+            </Card>
 
-        <div className={styles.columns}>
-          <div className={styles.stack}>
-            <Card title="Desk controls" className={styles.controlCard}>
+            <Card title="Desk Controls" className={styles.controlCard}>
               <div className={styles.controlStack}>
                 <div className={styles.directionButtons}>
                   <Button
@@ -352,7 +372,7 @@ export default function DeskDashboard() {
                     disabled={directionLocked || (holdingDirection !== null && holdingDirection !== "up")}
                     {...holdHandlers("up")}
                   >
-                    Up
+                    <span className={styles.directionLabel}>Up</span>
                   </Button>
                   <Button
                     type="primary"
@@ -362,7 +382,7 @@ export default function DeskDashboard() {
                     disabled={directionLocked || (holdingDirection !== null && holdingDirection !== "down")}
                     {...holdHandlers("down")}
                   >
-                    Down
+                    <span className={styles.directionLabel}>Down</span>
                   </Button>
                 </div>
 
@@ -371,7 +391,13 @@ export default function DeskDashboard() {
                 </Text>
               </div>
             </Card>
+          </Card>
 
+          <DailyActivityChart daily={daily} className={styles.dailyCard} />
+        </section>
+
+        <div className={styles.columns}>
+          <div className={styles.stack}>
             <Card
               title="Desk settings"
               className={`${styles.settingsCard} ${settingsDisabled ? styles.dimmed : ""}`}
@@ -488,7 +514,7 @@ export default function DeskDashboard() {
           </div>
 
           <div className={styles.stack}>
-            <ActivityCharts daily={daily} hourly={hourly} />
+            <HourlyDistributionChart hourly={hourly} />
 
             <Card title="Recent activity" className={styles.activityCard}>
               {recent.length === 0 ? (
