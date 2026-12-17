@@ -48,7 +48,7 @@ try to own the same BLE desk connection.
 ## Activity tracking
 
 Raw height samples are stored in a local SQLite database (`.desk_activity.db`)
-and the activity view is calculated in memory on each `/api/activity` request:
+and the activity view is calculated in memory from those rows:
 
 - The database is normalised around desk identity: `desk_config` holds each
   desk variant (primary key), `desk_addresses` holds one row per
@@ -69,6 +69,23 @@ and the activity view is calculated in memory on each `/api/activity` request:
 - Recent activity lists the latest recorded changes (the side the desk moved to).
 - Gaps longer than 75 s are ignored (the server was not watching), so a closed
   dashboard does not count as time at the last height.
+- The first activity load reads all rows for the active desk once and caches
+  them in memory. Every later 2.5 s update reads only rows with
+  `id > lastId` — the full table is never re-read on each tick.
+
+## Live updates (SSE)
+
+The browser opens one `GET /api/events` EventSource stream instead of polling
+`/api/status` or `/api/activity`:
+
+- On connect the server sends one `snapshot` with the full status and activity.
+- BLE connect/disconnect/height changes are pushed immediately as `status`.
+- Every 2.5 s an `activity_delta` carries only the days/hours whose figures
+  changed (plus Recent activity when it changed). The browser merges the delta
+  into its existing snapshot.
+- If the stream drops, the browser reconnects automatically and gets a fresh
+  snapshot. The 5 s stable-height settings read and auto-connect retries are
+  timer/event driven instead of polling loops.
 
 ## Local desk state
 
@@ -87,14 +104,15 @@ are no longer used. The database files are in `.gitignore`.
 
 | Route | Method | Purpose |
 | --- | --- | --- |
-| `/api/status` | GET | Connection, height (mm), variant, display unit |
+| `/api/events` | GET | Server-Sent Events: initial snapshot, live status and 2.5 s activity deltas |
+| `/api/status` | GET | One-off status snapshot (the page uses `/api/events`) |
 | `/api/connect` | POST | Connect to the desk via noble |
 | `/api/disconnect` | POST | Disconnect |
 | `/api/command` | POST | `{ "command": "stop" \| "wake" }` (legacy single-shot commands remain available) |
 | `/api/move` | POST | `start` / `step` with `direction` (`up` \| `down`), or `stop` — hold-to-move and single-step |
 | `/api/settings` | GET | Current unit + limit state |
 | `/api/settings` | POST | `refresh`, `set_unit`, `save_limits`, `clear_limits` |
-| `/api/activity` | GET | Current week (Mon–Sun) daily stats, hourly time distribution, recent side changes, current line |
+| `/api/activity` | GET | Full current activity snapshot (also warms the in-memory cache) |
 | `/api/activity` | POST | `{ "threshold_mm": 865 }` — set the Sit/stand line; returns recalculated activity |
 
 ## Scripts
@@ -122,8 +140,9 @@ src/
     Providers.tsx     antd dark theme
   lib/
     desk.ts           API types and unit helpers
-    use-desk.ts       polling, auto-connect and actions hook
+    use-desk.ts       EventSource client, auto-connect and actions hook
     server/
+      desk-events.ts  in-process status event bus for SSE subscribers
       protocol.ts     Jiecang framing, opcodes and desk variants
       runtime.ts      noble connection, notifications, commands, settings
       activity.ts     SQLite height samples + in-memory activity calculations

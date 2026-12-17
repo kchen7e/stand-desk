@@ -1,7 +1,7 @@
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import type { ActivityData, ActivityEntry, DailyStat, HourlyStat } from "@/lib/desk";
+import type { ActivityData, ActivityDelta, ActivityEntry, DailyStat, HourlyStat } from "@/lib/desk";
 import { normalizeAddress } from "./protocol";
 
 export const ACTIVITY_DB_FILE = ".desk_activity.db";
@@ -34,7 +34,15 @@ interface ActivityDbHandle {
 
 const globalForActivity = globalThis as typeof globalThis & {
   __standDeskActivityDb?: ActivityDbHandle;
+  __standDeskActivityCache?: ActivityCacheState;
 };
+
+interface ActivityCacheState {
+  identityKey: string;
+  thresholdMm: number;
+  rows: SampleRow[];
+  lastId: number;
+}
 
 function tableExists(db: DatabaseSync, name: string): boolean {
   return (
@@ -316,6 +324,7 @@ function localIsoTimestamp(date: Date): string {
 }
 
 interface SampleRow {
+  id: number;
   ts: number;
   height_mm: number;
 }
@@ -346,18 +355,64 @@ function buildWeekStats(daily: Map<string, DailyStat>, now: number): DailyStat[]
   });
 }
 
-export async function getActivityData(now = Date.now()): Promise<ActivityData> {
+/**
+ * Keep the full activity history in memory after the first read. Every later
+ * call reads only rows inserted after the last seen id, then reuses the cache.
+ */
+function refreshActivityCache(): { rows: SampleRow[]; thresholdMm: number } | null {
   const identity = getActiveDeskIdentity();
+  if (!identity) {
+    globalForActivity.__standDeskActivityCache = undefined;
+    return null;
+  }
+
+  const db = getDb();
   const thresholdMm = getSitStandThresholdMm(identity);
-  const samples = identity
-    ? (getDb()
-        .prepare(
-          `SELECT ts, height_mm FROM activity
-           WHERE desk_variant = ? AND desk_address = ?
-           ORDER BY ts ASC, id ASC`,
-        )
-        .all(identity.variant, identity.address) as unknown as SampleRow[])
-    : [];
+  const identityKey = `${identity.variant}\u0000${identity.address}`;
+  const cached = globalForActivity.__standDeskActivityCache;
+
+  if (!cached || cached.identityKey !== identityKey) {
+    const rows = db
+      .prepare(
+        `SELECT id, ts, height_mm FROM activity
+         WHERE desk_variant = ? AND desk_address = ?
+         ORDER BY ts ASC, id ASC`,
+      )
+      .all(identity.variant, identity.address) as unknown as SampleRow[];
+    const lastId = rows.reduce((max, row) => Math.max(max, row.id), 0);
+    globalForActivity.__standDeskActivityCache = {
+      identityKey,
+      thresholdMm,
+      rows,
+      lastId,
+    };
+    return { rows, thresholdMm };
+  }
+
+  const newRows = db
+    .prepare(
+      `SELECT id, ts, height_mm FROM activity
+       WHERE desk_variant = ? AND desk_address = ? AND id > ?
+       ORDER BY id ASC`,
+    )
+    .all(identity.variant, identity.address, cached.lastId) as unknown as SampleRow[];
+  if (newRows.length > 0) {
+    cached.rows.push(...newRows);
+    cached.lastId = newRows[newRows.length - 1].id;
+    // Normally rows arrive in time order; sort only if a late row breaks that.
+    const lastTime = cached.rows[cached.rows.length - 1].ts;
+    if (newRows[0].ts < lastTime) {
+      cached.rows.sort((a, b) => a.ts - b.ts || a.id - b.id);
+    }
+  }
+  cached.thresholdMm = thresholdMm;
+  return { rows: cached.rows, thresholdMm };
+}
+
+export async function getActivityData(now = Date.now()): Promise<ActivityData> {
+  const cache = refreshActivityCache();
+  const thresholdMm = cache?.thresholdMm ?? getSitStandThresholdMm(null);
+  const samples = cache?.rows ?? [];
 
   const daily = new Map<string, DailyStat>();
   const hourly = blankHourly();
@@ -449,4 +504,44 @@ export async function getActivityData(now = Date.now()): Promise<ActivityData> {
     recent: recent.slice(-20).reverse(),
     sit_stand_threshold_mm: thresholdMm,
   };
+}
+
+/** Compare two snapshots and return only the fields that changed. */
+export function diffActivity(previous: ActivityData, next: ActivityData): ActivityDelta | null {
+  const delta: ActivityDelta = {};
+
+  const sameDates =
+    previous.daily_stats.length === next.daily_stats.length &&
+    previous.daily_stats.every((day, index) => day.date === next.daily_stats[index]?.date);
+  if (!sameDates) {
+    delta.daily_stats = next.daily_stats;
+    delta.replace_daily = true;
+  } else {
+    const changedDays = next.daily_stats.filter((day, index) => {
+      const before = previous.daily_stats[index];
+      return day.sit_ms !== before.sit_ms || day.stand_ms !== before.stand_ms;
+    });
+    if (changedDays.length > 0) delta.daily_stats = changedDays;
+  }
+
+  const previousHours = new Map(previous.hourly_distribution.map((item) => [item.hour, item]));
+  const changedHours = next.hourly_distribution.filter((item) => {
+    const before = previousHours.get(item.hour);
+    return (
+      !before ||
+      item.sit_ms !== before.sit_ms ||
+      item.stand_ms !== before.stand_ms ||
+      item.label !== before.label
+    );
+  });
+  if (changedHours.length > 0) delta.hourly_distribution = changedHours;
+
+  if (JSON.stringify(previous.recent) !== JSON.stringify(next.recent)) {
+    delta.recent = next.recent;
+  }
+  if (previous.sit_stand_threshold_mm !== next.sit_stand_threshold_mm) {
+    delta.sit_stand_threshold_mm = next.sit_stand_threshold_mm;
+  }
+
+  return Object.keys(delta).length > 0 ? delta : null;
 }

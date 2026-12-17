@@ -19,6 +19,7 @@ import {
   type DeskVariant,
   type ProtocolCommand,
 } from "./protocol";
+import { emitDeskStatus } from "./desk-events";
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -72,6 +73,7 @@ export class DeskRuntime {
     this.inputChar = null;
     this.outputChar = null;
     console.log("Disconnected from desk");
+    emitDeskStatus(this.statusPayload());
   };
 
   public isConnected(): boolean {
@@ -206,6 +208,7 @@ export class DeskRuntime {
       this.startActivityHeartbeat();
 
       console.log(`Connected to desk at ${peripheral.id} (${variant.name})`);
+      emitDeskStatus(this.statusPayload());
     } catch (error) {
       this.stopActivityHeartbeat();
       if (peripheral) {
@@ -219,6 +222,7 @@ export class DeskRuntime {
       this.inputChar = null;
       this.outputChar = null;
       this.connected = false;
+      emitDeskStatus(this.statusPayload());
       throw error;
     }
   }
@@ -240,6 +244,7 @@ export class DeskRuntime {
       }
     }
     console.log("Disconnected from desk");
+    emitDeskStatus(this.statusPayload());
   }
 
   private handleNotification(data: Buffer): void {
@@ -273,6 +278,7 @@ export class DeskRuntime {
     } else if (opcode === 0x1f && payload.length >= 1) {
       this.locked = payload[0] === 1;
     }
+    emitDeskStatus(this.statusPayload());
   }
 
   private async sendWakeSequence(count = 3): Promise<void> {

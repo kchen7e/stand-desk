@@ -41,6 +41,16 @@ export interface ActivityData {
   sit_stand_threshold_mm: number;
 }
 
+/** Only the activity fields that changed since the previous snapshot. */
+export interface ActivityDelta {
+  daily_stats?: DailyStat[];
+  hourly_distribution?: HourlyStat[];
+  recent?: ActivityEntry[];
+  sit_stand_threshold_mm?: number;
+  /** The week rolled over, so daily_stats is a complete replacement. */
+  replace_daily?: boolean;
+}
+
 export interface ActivityUpdateResponse {
   success: boolean;
   error?: string;
@@ -84,14 +94,6 @@ export interface MoveResponse {
   error?: string;
 }
 
-export async function getJson<T>(url: string): Promise<T> {
-  const response = await fetch(url, { cache: "no-store" });
-  if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`);
-  }
-  return (await response.json()) as T;
-}
-
 export async function postJson<T>(url: string, body?: unknown): Promise<T> {
   const response = await fetch(url, {
     method: "POST",
@@ -103,6 +105,36 @@ export async function postJson<T>(url: string, body?: unknown): Promise<T> {
     throw new Error(`Request failed with status ${response.status}`);
   }
   return (await response.json()) as T;
+}
+
+/** Merge an activity delta from SSE into the latest client-side snapshot. */
+export function mergeActivityDelta(activity: ActivityData, delta: ActivityDelta): ActivityData {
+  let dailyStats = activity.daily_stats;
+  if (delta.daily_stats) {
+    if (delta.replace_daily) {
+      dailyStats = delta.daily_stats;
+    } else {
+      const byDate = new Map(activity.daily_stats.map((day) => [day.date, day]));
+      for (const day of delta.daily_stats) byDate.set(day.date, day);
+      dailyStats = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+    }
+  }
+
+  let hourly = activity.hourly_distribution;
+  if (delta.hourly_distribution?.length) {
+    const byHour = new Map(activity.hourly_distribution.map((item) => [item.hour, item]));
+    for (const item of delta.hourly_distribution) byHour.set(item.hour, item);
+    hourly = [...byHour.values()].sort((a, b) => a.hour - b.hour);
+  }
+
+  return {
+    ...activity,
+    daily_stats: dailyStats,
+    hourly_distribution: hourly,
+    recent: delta.recent ?? activity.recent,
+    sit_stand_threshold_mm:
+      delta.sit_stand_threshold_mm ?? activity.sit_stand_threshold_mm,
+  };
 }
 
 /** Convert a height in millimetres to the desk's current display unit. */

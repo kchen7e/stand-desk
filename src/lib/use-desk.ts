@@ -3,13 +3,12 @@
 import { App } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  getJson,
+  mergeActivityDelta,
   postJson,
   type ActivityData,
+  type ActivityDelta,
   type ActivityUpdateResponse,
-  type CommandResponse,
   type ConnectResponse,
-  type DeskCommand,
   type DeskSettings,
   type DeskStatus,
   type DeskUnit,
@@ -22,13 +21,18 @@ import {
 const AUTO_CONNECT_RETRY_MS = 10_000;
 const SETTINGS_STABLE_MS = 5_000;
 
+interface DeskSnapshot {
+  status: DeskStatus;
+  activity: ActivityData;
+}
+
 /**
- * Client-side state machine for the desk dashboard.
+ * Client-side state for the desk dashboard.
  *
- * The Next backend owns the BLE connection. This hook polls the status,
- * auto-connects on page load with a 10 s retry, waits for a stable height
- * before reading settings, refreshes activity, and exposes the hold/step,
- * settings and threshold actions.
+ * The page opens one Server-Sent Events stream at /api/events. That stream sends
+ * one initial full snapshot, pushes status changes as BLE notifications arrive,
+ * and sends incremental activity deltas (changed days/hours only). The hook
+ * does not poll /api/status or /api/activity.
  */
 export function useDesk() {
   const { message } = App.useApp();
@@ -39,33 +43,21 @@ export function useDesk() {
   const [connecting, setConnecting] = useState(false);
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
-  const [activeCommand, setActiveCommand] = useState<DeskCommand | null>(null);
   const [holdingDirection, setHoldingDirection] = useState<HoldDirection | null>(null);
   const [steppingDirection, setSteppingDirection] = useState<HoldDirection | null>(null);
 
-  // Mutable mirrors for the async polling loop (avoids stale closures).
   const ref = useRef({
     connected: false,
     connecting: false,
     settingsBusy: false,
     settingsLoaded: false,
-    commandBusy: false,
     lastAttempt: 0,
     lastHeight: null as number | null,
     lastHeightChange: 0,
-    pollInFlight: false,
   });
   const holdRef = useRef<HoldDirection | null>(null);
   const holdQueue = useRef<Promise<void>>(Promise.resolve());
   const pendingSteps = useRef(0);
-
-  const loadActivity = useCallback(async () => {
-    try {
-      setActivity(await getJson<ActivityData>("/api/activity"));
-    } catch (error) {
-      console.error("Failed to read desk activity", error);
-    }
-  }, []);
 
   const settingsRequest = useCallback(
     async (payload: SettingsAction, quiet = false): Promise<boolean> => {
@@ -90,50 +82,24 @@ export function useDesk() {
     [message],
   );
 
-  const pollStatus = useCallback(async (): Promise<DeskStatus | null> => {
-    try {
-      const next = await getJson<DeskStatus>("/api/status");
-      ref.current.connected = next.connected;
-      setStatus(next);
+  /** Apply a status snapshot from the SSE snapshot or a pushed status event. */
+  const acceptStatus = useCallback((next: DeskStatus) => {
+    ref.current.connected = next.connected;
+    setStatus(next);
 
-      if (next.height !== ref.current.lastHeight) {
-        ref.current.lastHeight = next.height;
-        ref.current.lastHeightChange = Date.now();
-      }
-
-      if (!next.connected) {
-        if (ref.current.settingsLoaded) {
-          ref.current.settingsLoaded = false;
-          setSettingsLoaded(false);
-        }
-      } else if (
-        !ref.current.settingsLoaded &&
-        !ref.current.commandBusy &&
-        next.height != null &&
-        Date.now() - ref.current.lastHeightChange > SETTINGS_STABLE_MS
-      ) {
-        // The desk has been still for a while: read its settings once.
-        ref.current.settingsLoaded = true;
-        setSettingsLoaded(true);
-        void settingsRequest({ action: "refresh" }, true);
-      }
-
-      return next;
-    } catch (error) {
-      console.error("Failed to read desk status", error);
-      return null;
+    if (next.height !== ref.current.lastHeight) {
+      ref.current.lastHeight = next.height;
+      ref.current.lastHeightChange = Date.now();
     }
-  }, [settingsRequest]);
+
+    if (!next.connected && ref.current.settingsLoaded) {
+      ref.current.settingsLoaded = false;
+      setSettingsLoaded(false);
+    }
+  }, []);
 
   const autoConnect = useCallback(async () => {
-    if (
-      ref.current.connected ||
-      ref.current.connecting ||
-      ref.current.commandBusy ||
-      ref.current.settingsBusy
-    ) {
-      return;
-    }
+    if (ref.current.connected || ref.current.connecting || ref.current.settingsBusy) return;
     ref.current.connecting = true;
     setConnecting(true);
     ref.current.lastAttempt = Date.now();
@@ -145,44 +111,92 @@ export function useDesk() {
     } finally {
       ref.current.connecting = false;
       setConnecting(false);
-      await pollStatus();
     }
-  }, [pollStatus]);
+  }, []);
 
-  const sendCommand = useCallback(
-    async (command: DeskCommand): Promise<boolean> => {
-      if (ref.current.commandBusy) return false;
-      if (ref.current.settingsBusy && command !== "stop") return false;
-      if (holdRef.current !== null) return false;
-
-      ref.current.commandBusy = true;
-      setActiveCommand(command);
-      try {
-        const data = await postJson<CommandResponse>("/api/command", { command });
-        if (!data.success) {
-          message.error(data.error || "The desk did not accept that command.");
-          return false;
-        }
-        await pollStatus();
-        if (command === "sit" || command === "stand") {
-          window.setTimeout(() => void loadActivity(), 500);
-        }
-        return true;
-      } catch (error) {
-        console.error("Desk command failed", error);
-        message.error("Could not reach the desk service.");
-        return false;
-      } finally {
-        ref.current.commandBusy = false;
-        setActiveCommand(null);
+  /**
+   * The SSE snapshot/status events replace the old 1 s poll. Once the height has
+   * been stable for 5 s, read the desk settings once via the settings endpoint.
+   */
+  useEffect(() => {
+    if (!status?.connected || status.height == null || settingsLoaded) return;
+    const elapsed = Date.now() - ref.current.lastHeightChange;
+    const delay = Math.max(0, SETTINGS_STABLE_MS - elapsed);
+    const timer = window.setTimeout(() => {
+      if (
+        !ref.current.connected ||
+        ref.current.settingsLoaded ||
+        ref.current.settingsBusy ||
+        ref.current.lastHeight == null ||
+        Date.now() - ref.current.lastHeightChange < SETTINGS_STABLE_MS
+      ) {
+        return;
       }
-    },
-    [loadActivity, message, pollStatus],
-  );
+      ref.current.settingsLoaded = true;
+      setSettingsLoaded(true);
+      void settingsRequest({ action: "refresh" }, true);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [status, settingsLoaded, settingsBusy, settingsRequest]);
+
+  /** Retry the initial connection while disconnected, at most every 10 s. */
+  useEffect(() => {
+    if (status === null || status.connected || connecting) return;
+    const delay =
+      ref.current.lastAttempt === 0
+        ? 0
+        : Math.max(0, AUTO_CONNECT_RETRY_MS - (Date.now() - ref.current.lastAttempt));
+    const timer = window.setTimeout(() => void autoConnect(), delay);
+    return () => window.clearTimeout(timer);
+  }, [status, connecting, settingsBusy, autoConnect]);
+
+  /** One EventSource for all live updates: snapshot, status and activity deltas. */
+  useEffect(() => {
+    const source = new EventSource("/api/events");
+
+    const parse = <T,>(event: Event): T | null => {
+      try {
+        return JSON.parse((event as MessageEvent<string>).data) as T;
+      } catch (error) {
+        console.error("Could not parse desk event:", error);
+        return null;
+      }
+    };
+
+    const onSnapshot = (event: Event) => {
+      const snapshot = parse<DeskSnapshot>(event);
+      if (!snapshot) return;
+      setActivity(snapshot.activity);
+      acceptStatus(snapshot.status);
+    };
+    const onStatus = (event: Event) => {
+      const next = parse<DeskStatus>(event);
+      if (next) acceptStatus(next);
+    };
+    const onActivityDelta = (event: Event) => {
+      const delta = parse<ActivityDelta>(event);
+      if (!delta) return;
+      setActivity((previous) => (previous ? mergeActivityDelta(previous, delta) : previous));
+    };
+
+    source.addEventListener("snapshot", onSnapshot);
+    source.addEventListener("status", onStatus);
+    source.addEventListener("activity_delta", onActivityDelta);
+    source.onerror = () => {
+      // EventSource reconnects automatically; the next snapshot resynchronises.
+    };
+
+    return () => {
+      source.removeEventListener("snapshot", onSnapshot);
+      source.removeEventListener("status", onStatus);
+      source.removeEventListener("activity_delta", onActivityDelta);
+      source.close();
+    };
+  }, [acceptStatus]);
 
   const startHold = useCallback(
     (direction: HoldDirection) => {
-      if (ref.current.commandBusy || ref.current.settingsBusy) return;
+      if (ref.current.settingsBusy) return;
       if (holdRef.current !== null) return;
 
       holdRef.current = direction;
@@ -226,13 +240,12 @@ export function useDesk() {
       } catch (error) {
         console.error("Could not stop the desk hold", error);
       }
-      await pollStatus();
     });
-  }, [pollStatus]);
+  }, []);
 
   const stepHold = useCallback(
     (direction: HoldDirection) => {
-      if (ref.current.commandBusy || ref.current.settingsBusy) return;
+      if (ref.current.settingsBusy) return;
       if (holdRef.current !== null) return;
 
       pendingSteps.current += 1;
@@ -251,10 +264,9 @@ export function useDesk() {
           pendingSteps.current -= 1;
           if (pendingSteps.current === 0) setSteppingDirection(null);
         }
-        await pollStatus();
       });
     },
-    [message, pollStatus],
+    [message],
   );
 
   const setUnit = useCallback(
@@ -297,57 +309,6 @@ export function useDesk() {
     [message],
   );
 
-  useEffect(() => {
-    let stopped = false;
-
-    const tick = async () => {
-      if (stopped || ref.current.pollInFlight) return;
-      ref.current.pollInFlight = true;
-      try {
-        const next = await pollStatus();
-        if (stopped) return;
-        if (
-          !next?.connected &&
-          !ref.current.connecting &&
-          !ref.current.commandBusy &&
-          !ref.current.settingsBusy &&
-          Date.now() - ref.current.lastAttempt >= AUTO_CONNECT_RETRY_MS
-        ) {
-          void autoConnect();
-        }
-      } finally {
-        ref.current.pollInFlight = false;
-      }
-    };
-
-    void (async () => {
-      const next = await pollStatus();
-      if (stopped) return;
-      void loadActivity();
-      if (!next?.connected) void autoConnect();
-    })();
-
-    const timer = window.setInterval(() => void tick(), 1000);
-    return () => {
-      stopped = true;
-      window.clearInterval(timer);
-    };
-  }, [autoConnect, loadActivity, pollStatus]);
-
-  // While held, poll faster so the displayed height follows the movement.
-  useEffect(() => {
-    if (!holdingDirection) return;
-    const id = window.setInterval(() => void pollStatus(), 200);
-    return () => window.clearInterval(id);
-  }, [holdingDirection, pollStatus]);
-
-  // Time totals are derived server-side from SQLite samples; refresh them
-  // periodically so posture changes and elapsed time show up without a reload.
-  useEffect(() => {
-    const id = window.setInterval(() => void loadActivity(), 2500);
-    return () => window.clearInterval(id);
-  }, [loadActivity]);
-
   const settingsDisabled =
     !status?.connected ||
     connecting ||
@@ -363,11 +324,9 @@ export function useDesk() {
     connecting,
     settingsBusy,
     settingsLoaded,
-    activeCommand,
     holdingDirection,
     steppingDirection,
     settingsDisabled,
-    sendCommand,
     startHold,
     stopHold,
     stepHold,
