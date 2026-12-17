@@ -1,7 +1,12 @@
 import noble, { type Characteristic, type Peripheral } from "@stoprocent/noble";
 import { promises as fs } from "node:fs";
 import type { DeskSettings, DeskStatus, DeskUnit, HoldDirection } from "@/lib/desk";
-import { addressFilePath, configFilePath, logPosition } from "./activity";
+import {
+  addressFilePath,
+  configFilePath,
+  SAMPLE_HEARTBEAT_MS,
+  recordHeightSample,
+} from "./activity";
 import {
   COMMAND_PACKETS,
   DEFAULT_VARIANT,
@@ -52,6 +57,7 @@ export class DeskRuntime {
   private holdPromise: Promise<void> | null = null;
   private holdStartedAt = 0;
   holdStopReason: string | null = null;
+  private activityTimer: ReturnType<typeof setInterval> | null = null;
 
   /** Notification listener (stable arrow so it can be removed on disconnect). */
   private readonly onNotification = (data: Buffer) => {
@@ -60,6 +66,7 @@ export class DeskRuntime {
 
   private readonly onPeripheralDisconnect = () => {
     this.holdDirection = null;
+    this.stopActivityHeartbeat();
     this.connected = false;
     this.peripheral = null;
     this.inputChar = null;
@@ -69,6 +76,27 @@ export class DeskRuntime {
 
   public isConnected(): boolean {
     return this.connected && this.peripheral !== null;
+  }
+
+  private recordHeightSample(heartbeat = false): void {
+    if (!this.connected || this.heightMm <= 0) return;
+    try {
+      recordHeightSample(this.heightMm, Date.now(), heartbeat);
+    } catch (error) {
+      console.error("Could not record height sample:", error);
+    }
+  }
+
+  private startActivityHeartbeat(): void {
+    if (this.activityTimer) return;
+    this.activityTimer = setInterval(() => this.recordHeightSample(true), SAMPLE_HEARTBEAT_MS);
+    this.activityTimer.unref?.();
+  }
+
+  private stopActivityHeartbeat(): void {
+    if (!this.activityTimer) return;
+    clearInterval(this.activityTimer);
+    this.activityTimer = null;
   }
 
   private async readCachedAddress(): Promise<string | null> {
@@ -199,10 +227,12 @@ export class DeskRuntime {
       peripheral.on("disconnect", this.onPeripheralDisconnect);
       await output.subscribeAsync();
       this.connected = true;
+      this.startActivityHeartbeat();
 
       await this.cacheVariant(variant);
       console.log(`Connected to desk at ${peripheral.id} (${variant.name})`);
     } catch (error) {
+      this.stopActivityHeartbeat();
       if (peripheral) {
         try {
           await peripheral.disconnectAsync();
@@ -220,6 +250,7 @@ export class DeskRuntime {
 
   public async disconnect(): Promise<void> {
     if (this.holdDirection !== null) await this.stopHold();
+    this.stopActivityHeartbeat();
     const peripheral = this.peripheral;
     this.connected = false;
     this.peripheral = null;
@@ -252,6 +283,7 @@ export class DeskRuntime {
       this.unit = raw < 600 ? "in" : "cm";
       this.unitKnown = true;
       this.heightMm = this.unit === "in" ? raw * 2.54 : raw;
+      this.recordHeightSample();
     } else if (opcode === 0x0e && payload.length >= 1) {
       this.unit = payload[0] === 1 ? "in" : "cm";
       this.unitKnown = true;
@@ -298,14 +330,10 @@ export class DeskRuntime {
     }
   }
 
-  public async sendDeskCommand(command: string, logAs?: string): Promise<boolean> {
+  public async sendDeskCommand(command: string): Promise<boolean> {
     if (!this.isConnected() || !this.variant) throw new Error("Not connected to desk");
     if (!(command in COMMAND_PACKETS)) return false;
-    const success = await this.sendProtocolCommand(command as ProtocolCommand);
-    if (success && (logAs === "sit" || logAs === "stand")) {
-      await logPosition(logAs);
-    }
-    return success;
+    return this.sendProtocolCommand(command as ProtocolCommand);
   }
 
   public async sendSettingPacket(opcode: number, payload: Buffer = Buffer.alloc(0)): Promise<void> {

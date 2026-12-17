@@ -40,7 +40,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Local desk state / activity log
+# Local desk state / activity data
 .desk_address
 .desk_config
 .desk_log
+.desk_activity.db
+.desk_activity.db-*

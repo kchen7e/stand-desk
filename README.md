@@ -13,7 +13,7 @@ untouched as a reference/CLI alternative.
 
 ## Requirements
 
-- Node.js 20.9+ (developed on Node 24)
+- Node.js 24+ (uses the built-in `node:sqlite` module)
 - pnpm
 - macOS with Bluetooth enabled (noble also supports Linux/Windows; only macOS
   CoreBluetooth has been tested here)
@@ -37,14 +37,31 @@ try to own the same BLE desk connection.
 - Real-time height readout, with cm / in display units
 - Stacked Up / Down arrow buttons: a single click sends one 150 ms direction tick (the smallest move unit), press and hold for continuous movement, and release to stop (no Stop button)
 - The web Sit/Stand preset buttons are gone - use the physical buttons on the desk
-- Desk settings: display units, On/Off height limits, blank Min/Max inputs with
-  the desk's current values as placeholders, and Save
+- Desk settings: display units, a configurable Sit/stand height line, On/Off height limits, blank Min/Max inputs with the desk's current values as placeholders, and Save
 - Auto-connect when the page opens, with a retry every 10 seconds
 - Settings panel is disabled while connecting, waiting for a stable reading, or
   reading/saving settings
-- Today's sit/stand statistics, daily and hourly activity charts, recent activity
+- Time-based Sit today / Stand today totals, actual transitions, daily and hourly activity charts (minutes), recent transitions
 - Hold-to-move guard: 150 ms direction ticks, stop at the configured height limit (3 cm safety margin for the desk's deceleration), stall/timeout safety stops and automatic stop on release, blur or hidden tab
 - No 3D desk preview and no Memory 3/4 controls
+
+## Activity tracking
+
+Raw height samples are stored in a local SQLite database (`.desk_activity.db`)
+and the activity view is calculated in memory on each `/api/activity` request:
+
+- While connected, every height change is recorded plus a 30 s heartbeat.
+- **Below the Sit/stand line = Sit; at or above it = Stand.** The line defaults to
+  86.5 cm (the midpoint of the 68.0–104.9 cm limits) and can be changed in Desk
+  settings. The shared **Save** button applies the line and limits: a line-only
+  change saves without moving the desk; if limits are also edited, the desk runs
+  the usual travel sequence. Changing the line recalculates all history without
+  rewriting samples.
+- **Sit today / Stand today** are the time spent on each side of the line.
+  **Transitions** counts changes between the two sides.
+- Daily charts show minutes per day and hourly charts minutes per hour.
+- Gaps longer than 75 s are ignored (the server was not watching), so a closed
+  dashboard does not count as time at the last height.
 
 ## Local desk state
 
@@ -53,9 +70,10 @@ All state lives in this project root (override the directory with
 
 - `.desk_address` — cached CoreBluetooth UUID (copied from the parent project)
 - `.desk_config` — detected desk variant (`JIECANG_0xFE60` on this desk)
-- `.desk_log` — activity CSV (copied from the parent project)
+- `.desk_activity.db` — SQLite height samples and the Sit/stand line setting
+- `.desk_log` — legacy button-command log (kept, but no longer used for stats)
 
-These three files are in `.gitignore`.
+The local `.desk_*` state files are in `.gitignore`.
 
 ## HTTP API (App Router route handlers)
 
@@ -68,7 +86,8 @@ These three files are in `.gitignore`.
 | `/api/move` | POST | `start` / `step` with `direction` (`up` \| `down`), or `stop` — hold-to-move and single-step |
 | `/api/settings` | GET | Current unit + limit state |
 | `/api/settings` | POST | `refresh`, `set_unit`, `save_limits`, `clear_limits` |
-| `/api/activity` | GET | Today's stats, daily/hourly distribution, recent log |
+| `/api/activity` | GET | Time-based today stats, daily/hourly distributions, transitions, current line |
+| `/api/activity` | POST | `{ "threshold_mm": 865 }` — set the Sit/stand line; returns recalculated activity |
 
 ## Scripts
 
@@ -99,5 +118,5 @@ src/
     server/
       protocol.ts     Jiecang framing, opcodes and desk variants
       runtime.ts      noble connection, notifications, commands, settings
-      activity.ts     activity log + statistics
+      activity.ts     SQLite height samples + in-memory activity calculations
 ```

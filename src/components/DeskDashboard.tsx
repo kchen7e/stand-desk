@@ -30,6 +30,7 @@ import {
 import ActivityCharts from "./ActivityCharts";
 import {
   displayToMm,
+  formatDuration,
   formatDisplayNumber,
   limitsEnabled,
   type HoldDirection,
@@ -60,11 +61,13 @@ export default function DeskDashboard() {
     saveLimits,
     clearLimits,
     refreshSettings,
+    saveSitStandLine,
     autoConnect,
   } = desk;
 
   const [minInput, setMinInput] = useState<number | null>(null);
   const [maxInput, setMaxInput] = useState<number | null>(null);
+  const [lineInput, setLineInput] = useState<number | null>(null);
 
   const connected = status?.connected ?? false;
   const unit: DeskUnit = settings?.unit ?? status?.unit ?? "cm";
@@ -85,13 +88,16 @@ export default function DeskDashboard() {
         ? "Live from the desk controller"
         : "Connected - waiting for a height reading...";
 
-  const today = activity?.today ?? { sit_count: 0, stand_count: 0, transitions: 0 };
+  const today = activity?.today ?? { sit_ms: 0, stand_ms: 0, transitions: 0 };
   const daily = activity?.daily_stats ?? [];
   const hourly = activity?.hourly_distribution ?? [];
   const recent = activity?.recent ?? [];
 
   const minPlaceholder = settings?.min_mm != null ? formatDisplayNumber(settings.min_mm, unit) : "--";
   const maxPlaceholder = settings?.max_mm != null ? formatDisplayNumber(settings.max_mm, unit) : "--";
+  const linePlaceholder =
+    activity != null ? formatDisplayNumber(activity.sit_stand_threshold_mm, unit) : "--";
+  const lineText = activity != null ? formatDisplayNumber(activity.sit_stand_threshold_mm, unit) : "--";
 
   const settingsHint = connecting
     ? "Connecting to the desk - settings are locked until it is ready."
@@ -116,6 +122,7 @@ export default function DeskDashboard() {
       // A typed number would mean something different in the new unit.
       setMinInput(null);
       setMaxInput(null);
+      setLineInput(null);
     }
   };
 
@@ -125,10 +132,11 @@ export default function DeskDashboard() {
     else message.error("Could not refresh settings.");
   };
 
-  const handleSave = () => {
+  const handleSave = (forceLimits = false) => {
     if (!settings) return;
     const effectiveMin = minInput === null ? settings.min_mm : displayToMm(minInput, unit);
     const effectiveMax = maxInput === null ? settings.max_mm : displayToMm(maxInput, unit);
+    const effectiveThreshold = lineInput === null ? null : displayToMm(lineInput, unit);
 
     if (effectiveMin === null || effectiveMax === null) {
       message.warning("Enter a min and max height.");
@@ -142,21 +150,46 @@ export default function DeskDashboard() {
       message.warning("Heights must be between 30 and 200 cm.");
       return;
     }
+    if (effectiveThreshold !== null && (effectiveThreshold < 300 || effectiveThreshold > 2000)) {
+      message.warning("The sit/stand line must be between 30 and 200 cm.");
+      return;
+    }
+
+    // A line-only change is local; there is no need to run the desk travel
+    // routine meant for storing height limits.
+    if (!forceLimits && effectiveThreshold !== null && minInput === null && maxInput === null) {
+      void (async () => {
+        const ok = await saveSitStandLine(effectiveThreshold);
+        if (ok) {
+          setLineInput(null);
+          message.success("Sit/stand line saved.");
+        }
+      })();
+      return;
+    }
 
     const minText = formatDisplayNumber(effectiveMin, unit);
     const maxText = formatDisplayNumber(effectiveMax, unit);
+    const thresholdText = effectiveThreshold === null ? null : formatDisplayNumber(effectiveThreshold, unit);
     modal.confirm({
-      title: `Save height limits ${minText}-${maxText} ${unit}?`,
+      title: "Save desk settings?",
       content:
-        "The desk will travel to the min and max heights to store them, then return. Make sure the desk is clear and nobody is in the way.",
+        thresholdText === null
+          ? `The desk will travel to the min and max heights (${minText}-${maxText} ${unit}) to store them, then return. Make sure the desk is clear and nobody is in the way.`
+          : `The sit/stand line will be saved at ${thresholdText} ${unit}. The desk will then travel to the min and max heights (${minText}-${maxText} ${unit}) to store them, then return. Make sure the desk is clear and nobody is in the way.`,
       okText: "Save & move desk",
       cancelText: "Cancel",
       onOk: async () => {
+        if (effectiveThreshold !== null) {
+          const thresholdOk = await saveSitStandLine(effectiveThreshold);
+          if (!thresholdOk) return;
+        }
         const ok = await saveLimits(effectiveMin, effectiveMax);
         if (ok) {
           setMinInput(null);
           setMaxInput(null);
-          message.success("Height limits saved.");
+          setLineInput(null);
+          message.success(effectiveThreshold === null ? "Height limits saved." : "Settings saved.");
         }
       },
     });
@@ -164,7 +197,7 @@ export default function DeskDashboard() {
 
   const handleToggleLimits = (nextOn: boolean) => {
     if (nextOn) {
-      handleSave();
+      handleSave(true);
       return;
     }
     modal.confirm({
@@ -309,16 +342,21 @@ export default function DeskDashboard() {
             </Text>
           </Card>
 
-          <div className={styles.statsGrid}>
-            <Card className={styles.statCard}>
-              <Statistic title="Sit today" value={today.sit_count} />
-            </Card>
-            <Card className={styles.statCard}>
-              <Statistic title="Stand today" value={today.stand_count} />
-            </Card>
-            <Card className={styles.statCard}>
-              <Statistic title="Transitions" value={today.transitions} />
-            </Card>
+          <div className={styles.statsColumn}>
+            <div className={styles.statsGrid}>
+              <Card className={styles.statCard}>
+                <Statistic title="Sit today" value={formatDuration(today.sit_ms)} />
+              </Card>
+              <Card className={styles.statCard}>
+                <Statistic title="Stand today" value={formatDuration(today.stand_ms)} />
+              </Card>
+              <Card className={styles.statCard}>
+                <Statistic title="Transitions" value={today.transitions} />
+              </Card>
+            </div>
+            <Text type="secondary" className={styles.statsNote}>
+              Sit = time below {lineText} {unit}; Stand = time at or above. Inferred from desk height.
+            </Text>
           </div>
         </section>
 
@@ -384,6 +422,26 @@ export default function DeskDashboard() {
               </div>
 
               <div className={styles.settingsRow}>
+                <Text className={styles.settingsLabel}>Sit / stand line</Text>
+                <div className={styles.lineControl}>
+                  <InputNumber<number>
+                    className={styles.lineInput}
+                    aria-label="Sit/stand height line"
+                    value={lineInput}
+                    onChange={(value) => setLineInput(typeof value === "number" ? value : null)}
+                    placeholder={linePlaceholder}
+                    controls={false}
+                    step={0.1}
+                    disabled={settingsDisabled}
+                  />
+                  <span className={styles.fieldUnit}>{unit}</span>
+                </div>
+              </div>
+              <Text type="secondary" className={styles.lineHint}>
+                Below the line is Sit, at or above is Stand. Save applies this line and recalculates all activity.
+              </Text>
+
+              <div className={styles.settingsRow}>
                 <Text className={styles.settingsLabel}>Height limit</Text>
                 <div className={styles.switchControl}>
                   <span className={styles.switchState}>{limitsOn ? "On" : "Off"}</span>
@@ -439,7 +497,7 @@ export default function DeskDashboard() {
                 block
                 className={styles.saveButton}
                 disabled={settingsDisabled}
-                onClick={handleSave}
+                onClick={() => handleSave()}
               >
                 Save
               </Button>
@@ -455,7 +513,7 @@ export default function DeskDashboard() {
 
             <Card title="Recent activity" className={styles.activityCard}>
               {recent.length === 0 ? (
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No activity recorded yet" />
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No transitions recorded yet" />
               ) : (
                 <Listy
                   items={recent}
@@ -465,7 +523,9 @@ export default function DeskDashboard() {
                     <div className={styles.recentItem}>
                       <div className={styles.recentRow}>
                         <span className={styles.recentMain}>
-                          <Tag color={item.position === "sit" ? "blue" : "green"}>{item.position}</Tag>
+                          <Tag color={item.position === "sit" ? "blue" : "green"}>
+                            {item.position === "sit" ? "Sit" : "Stand"}
+                          </Tag>
                           <Text>{item.time}</Text>
                         </span>
                         <Text type="secondary">{item.date}</Text>

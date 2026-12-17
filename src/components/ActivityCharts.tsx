@@ -32,19 +32,25 @@ interface ActivityChartsProps {
   hourly: HourlyStat[];
 }
 
+const toMinutes = (ms: number) => Math.round(ms / 6_000) / 10;
+
 export default function ActivityCharts({ daily, hourly }: ActivityChartsProps) {
   const dailyData = daily.slice(-14).map((stat) => ({
     ...stat,
     label: stat.date.slice(5),
+    sit_minutes: toMinutes(stat.sit_ms),
+    stand_minutes: toMinutes(stat.stand_ms),
   }));
   const hourlyData = hourly.map((item) => ({
     ...item,
     label: String(item.hour).padStart(2, "0"),
+    sit_minutes: toMinutes(item.sit_ms),
+    stand_minutes: toMinutes(item.stand_ms),
   }));
 
   return (
     <>
-      <Card title="Daily activity" className={styles.chartCard}>
+      <Card title="Daily activity (minutes)" className={styles.chartCard}>
         {dailyData.length === 0 ? (
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No activity recorded yet" />
         ) : (
@@ -64,17 +70,21 @@ export default function ActivityCharts({ daily, hourly }: ActivityChartsProps) {
                   axisLine={false}
                   tickLine={false}
                 />
-                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "rgba(148,163,184,0.08)" }} />
+                <Tooltip
+                  contentStyle={tooltipStyle}
+                  cursor={{ fill: "rgba(148,163,184,0.08)" }}
+                  formatter={(value) => `${Number(value).toFixed(1)} min`}
+                />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="sit_count" name="Sit" stackId="a" fill={SIT_COLOUR} radius={[4, 4, 0, 0]} maxBarSize={44} />
-                <Bar dataKey="stand_count" name="Stand" stackId="a" fill={STAND_COLOUR} radius={[4, 4, 0, 0]} maxBarSize={44} />
+                <Bar dataKey="sit_minutes" name="Sit" stackId="a" fill={SIT_COLOUR} radius={[4, 4, 0, 0]} maxBarSize={44} />
+                <Bar dataKey="stand_minutes" name="Stand" stackId="a" fill={STAND_COLOUR} radius={[4, 4, 0, 0]} maxBarSize={44} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         )}
       </Card>
 
-      <Card title="Hourly distribution" className={styles.chartCard}>
+      <Card title="Hourly distribution (minutes)" className={styles.chartCard}>
         <div className={styles.chartBox}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={hourlyData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
@@ -96,10 +106,11 @@ export default function ActivityCharts({ daily, hourly }: ActivityChartsProps) {
                 contentStyle={tooltipStyle}
                 cursor={{ fill: "rgba(148,163,184,0.08)" }}
                 labelFormatter={(label) => `${label}:00`}
+                formatter={(value) => `${Number(value).toFixed(1)} min`}
               />
               <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="sit" name="Sit" stackId="h" fill={SIT_COLOUR} />
-              <Bar dataKey="stand" name="Stand" stackId="h" fill={STAND_COLOUR} radius={[3, 3, 0, 0]} />
+              <Bar dataKey="sit_minutes" name="Sit" stackId="h" fill={SIT_COLOUR} />
+              <Bar dataKey="stand_minutes" name="Stand" stackId="h" fill={STAND_COLOUR} radius={[3, 3, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

@@ -39,11 +39,10 @@ export async function POST(request: Request) {
     // Any command takes over from an active hold-to-move.
     if (rt.isHolding()) await rt.stopHold();
 
-    // Swap the web-facing sit/stand buttons to match this desk's programmed
-    // presets; log the button's intent (not the hardware command).
+    // Legacy single-shot preset commands remain available over the API; they
+    // are not activity events anymore (activity comes from height samples).
     const hardwareCommand = WEB_PRESET_SWAP[command] ?? command;
-    const logAs = command === "sit" || command === "stand" ? command : undefined;
-    const success = await rt.sendDeskCommand(hardwareCommand, logAs);
+    const success = await rt.sendDeskCommand(hardwareCommand);
     return Response.json({ success });
   } catch (error) {
     return Response.json({

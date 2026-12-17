@@ -6,6 +6,7 @@ import {
   getJson,
   postJson,
   type ActivityData,
+  type ActivityUpdateResponse,
   type CommandResponse,
   type ConnectResponse,
   type DeskCommand,
@@ -24,10 +25,10 @@ const SETTINGS_STABLE_MS = 5_000;
 /**
  * Client-side state machine for the desk dashboard.
  *
- * The Python service owns the BLE connection. This hook mirrors the behaviour
- * of the original dashboard: poll the status, auto-connect on page load with a
- * 10 s retry, wait for a stable height before reading settings, and expose the
- * command/settings actions.
+ * The Next backend owns the BLE connection. This hook polls the status,
+ * auto-connects on page load with a 10 s retry, waits for a stable height
+ * before reading settings, refreshes activity, and exposes the hold/step,
+ * settings and threshold actions.
  */
 export function useDesk() {
   const { message } = App.useApp();
@@ -277,6 +278,25 @@ export function useDesk() {
     [settingsRequest],
   );
 
+  const saveSitStandLine = useCallback(
+    async (thresholdMm: number): Promise<boolean> => {
+      try {
+        const data = await postJson<ActivityUpdateResponse>("/api/activity", {
+          threshold_mm: thresholdMm,
+        });
+        if (data.activity) setActivity(data.activity);
+        if (data.success) return true;
+        message.error(data.error || "Could not update the sit/stand line.");
+        return false;
+      } catch (error) {
+        console.error("Could not update the sit/stand line", error);
+        message.error("Could not reach the desk service.");
+        return false;
+      }
+    },
+    [message],
+  );
+
   useEffect(() => {
     let stopped = false;
 
@@ -321,6 +341,13 @@ export function useDesk() {
     return () => window.clearInterval(id);
   }, [holdingDirection, pollStatus]);
 
+  // Time totals are derived server-side from SQLite samples; refresh them
+  // periodically so posture changes and elapsed time show up without a reload.
+  useEffect(() => {
+    const id = window.setInterval(() => void loadActivity(), 2500);
+    return () => window.clearInterval(id);
+  }, [loadActivity]);
+
   const settingsDisabled =
     !status?.connected ||
     connecting ||
@@ -348,6 +375,7 @@ export function useDesk() {
     saveLimits,
     clearLimits,
     refreshSettings,
+    saveSitStandLine,
     autoConnect,
   };
 }

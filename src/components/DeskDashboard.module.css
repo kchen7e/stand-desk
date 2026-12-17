@@ -120,10 +120,25 @@
   font-size: 12px;
 }
 
+.statsColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
 .statsGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
+  flex: 1;
+}
+
+.statsNote {
+  display: block;
+  padding: 0 2px;
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 
 .statCard {
@@ -222,6 +237,24 @@
   font-weight: 600;
   text-align: right;
   color: var(--sd-muted);
+}
+
+.lineControl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lineInput {
+  width: 76px;
+}
+
+.lineHint {
+  display: block;
+  margin-top: -8px;
+  margin-bottom: 14px;
+  font-size: 11.5px;
+  line-height: 1.45;
 }
 
 .limitFields {
