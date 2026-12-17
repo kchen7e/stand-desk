@@ -1,0 +1,573 @@
+import noble, { type Characteristic, type Peripheral } from "@stoprocent/noble";
+import { promises as fs } from "node:fs";
+import type { DeskSettings, DeskStatus, DeskUnit, HoldDirection } from "@/lib/desk";
+import { addressFilePath, configFilePath, logPosition } from "./activity";
+import {
+  COMMAND_PACKETS,
+  DEFAULT_VARIANT,
+  DESK_VARIANTS,
+  createCommandPacket,
+  nobleIdFromAddress,
+  shortUuid,
+  variantForName,
+  variantForServiceUuid,
+  type DeskVariant,
+  type ProtocolCommand,
+} from "./protocol";
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const HOLD_TICK_MS = 150;
+// The desk decelerates for roughly 2 cm after a stop; keep a safety buffer.
+const HOLD_LIMIT_MARGIN_MM = 30;
+const HOLD_MAX_MS = 45_000;
+const HOLD_STALL_MS = 4_000;
+
+function u16be(value: number): Buffer {
+  const buf = Buffer.alloc(2);
+  buf.writeUInt16BE(value);
+  return buf;
+}
+
+export class DeskRuntime {
+  // BLE connection state
+  private peripheral: Peripheral | null = null;
+  private inputChar: Characteristic | null = null;
+  private outputChar: Characteristic | null = null;
+  private connectingPromise: Promise<void> | null = null;
+
+  // State exposed through /api/status and /api/settings
+  connected = false;
+  heightMm = 0;
+  variant: DeskVariant | null = null;
+  unit: DeskUnit = "cm";
+  unitKnown = false;
+  limitFlags: number | null = null;
+  limitMaxMm: number | null = null;
+  limitMinMm: number | null = null;
+  locked: boolean | null = null;
+  limitsSaveInProgress = false;
+  limitsSaveAbort = false;
+  private holdDirection: HoldDirection | null = null;
+  private holdPromise: Promise<void> | null = null;
+  private holdStartedAt = 0;
+  holdStopReason: string | null = null;
+
+  /** Notification listener (stable arrow so it can be removed on disconnect). */
+  private readonly onNotification = (data: Buffer) => {
+    this.handleNotification(data);
+  };
+
+  private readonly onPeripheralDisconnect = () => {
+    this.holdDirection = null;
+    this.connected = false;
+    this.peripheral = null;
+    this.inputChar = null;
+    this.outputChar = null;
+    console.log("Disconnected from desk");
+  };
+
+  public isConnected(): boolean {
+    return this.connected && this.peripheral !== null;
+  }
+
+  private async readCachedAddress(): Promise<string | null> {
+    try {
+      const address = (await fs.readFile(addressFilePath(), "utf8")).trim();
+      return address || null;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
+  }
+
+  private async cacheAddress(address: string): Promise<void> {
+    await fs.writeFile(addressFilePath(), address, "utf8");
+  }
+
+  private async readCachedVariant(): Promise<DeskVariant | null> {
+    try {
+      return variantForName(await fs.readFile(configFilePath(), "utf8"));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
+  }
+
+  private async cacheVariant(variant: DeskVariant): Promise<void> {
+    await fs.writeFile(configFilePath(), variant.name, "utf8");
+  }
+
+  /** Connect to the desk, reusing a single in-flight attempt. */
+  public async connect(): Promise<void> {
+    if (this.isConnected()) return;
+    if (this.connectingPromise) return this.connectingPromise;
+    this.connectingPromise = this.doConnect().finally(() => {
+      this.connectingPromise = null;
+    });
+    return this.connectingPromise;
+  }
+
+  /** Try to connect, logging rather than throwing. Used by command/settings handlers. */
+  public async ensureConnected(): Promise<boolean> {
+    if (this.isConnected()) return true;
+    try {
+      await this.connect();
+      return true;
+    } catch (error) {
+      console.error("Auto-connect failed:", error);
+      return false;
+    }
+  }
+
+  private async scanForDesk(timeoutMs = 10_000): Promise<Peripheral | null> {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (peripheral: Peripheral | null) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        noble.removeListener("discover", onDiscover);
+        noble
+          .stopScanningAsync()
+          .catch(() => undefined)
+          .finally(() => resolve(peripheral));
+      };
+      const onDiscover = (peripheral: Peripheral) => {
+        const name = peripheral.advertisement?.localName ?? "";
+        const services = (peripheral.advertisement?.serviceUuids ?? []).map(shortUuid);
+        const matchesService = services.some((uuid) => uuid in DESK_VARIANTS);
+        const matchesName = /BLE Device/i.test(name);
+        if (matchesService || matchesName) finish(peripheral);
+      };
+      const timer = setTimeout(() => finish(null), timeoutMs);
+      noble.on("discover", onDiscover);
+      noble.startScanningAsync([], true).catch((error) => {
+        console.error("Bluetooth scan failed:", error);
+        finish(null);
+      });
+    });
+  }
+
+  private async resolvePeripheral(): Promise<Peripheral> {
+    await noble.waitForPoweredOnAsync();
+
+    const cached = await this.readCachedAddress();
+    if (cached) {
+      try {
+        return await noble.connectAsync(nobleIdFromAddress(cached), { timeout: 20_000 });
+      } catch (error) {
+        console.warn("Cached desk address did not connect; scanning again:", error);
+      }
+    }
+
+    const found = await this.scanForDesk(10_000);
+    if (!found) {
+      throw new Error("Desk not found. Make sure it's powered on and press a button to wake it.");
+    }
+    await this.cacheAddress(found.id);
+    return noble.connectAsync(found.id, { timeout: 20_000 });
+  }
+
+  private async doConnect(): Promise<void> {
+    let peripheral: Peripheral | null = null;
+    try {
+      peripheral = await this.resolvePeripheral();
+
+      const { services, characteristics } = await peripheral.discoverAllServicesAndCharacteristicsAsync();
+
+      let variant: DeskVariant | null = null;
+      for (const service of services) {
+        variant = variantForServiceUuid(service.uuid);
+        if (variant) break;
+      }
+      if (!variant) variant = await this.readCachedVariant();
+      if (!variant) variant = DEFAULT_VARIANT;
+
+      const input = characteristics.find((c) => shortUuid(c.uuid) === variant!.inputCharUuid);
+      const output = characteristics.find((c) => shortUuid(c.uuid) === variant!.outputCharUuid);
+      if (!input || !output) {
+        throw new Error(`Desk characteristics for ${variant.name} were not found`);
+      }
+
+      this.peripheral = peripheral;
+      this.inputChar = input;
+      this.outputChar = output;
+      this.variant = variant;
+
+      output.on("data", this.onNotification);
+      peripheral.on("disconnect", this.onPeripheralDisconnect);
+      await output.subscribeAsync();
+      this.connected = true;
+
+      await this.cacheVariant(variant);
+      console.log(`Connected to desk at ${peripheral.id} (${variant.name})`);
+    } catch (error) {
+      if (peripheral) {
+        try {
+          await peripheral.disconnectAsync();
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+      this.peripheral = null;
+      this.inputChar = null;
+      this.outputChar = null;
+      this.connected = false;
+      throw error;
+    }
+  }
+
+  public async disconnect(): Promise<void> {
+    if (this.holdDirection !== null) await this.stopHold();
+    const peripheral = this.peripheral;
+    this.connected = false;
+    this.peripheral = null;
+    this.inputChar = null;
+    this.outputChar = null;
+    if (peripheral) {
+      try {
+        peripheral.removeListener("disconnect", this.onPeripheralDisconnect);
+        if (peripheral.state === "connected") await peripheral.disconnectAsync();
+      } catch (error) {
+        console.error("Error while disconnecting desk:", error);
+      }
+    }
+    console.log("Disconnected from desk");
+  }
+
+  private handleNotification(data: Buffer): void {
+    if (data.length < 4 || data[0] !== 0xf2 || data[1] !== 0xf2) return;
+    const opcode = data[2];
+    const length = data[3];
+    if (data.length < 4 + length) return;
+    const payload = data.subarray(4, 4 + length);
+
+    if (opcode === 0x01 && payload.length >= 2) {
+      // Height in tenths of the desk's display unit (big-endian).
+      const raw = payload.readUInt16BE(0);
+      // Tenths of cm are 3-4 digits at desk heights; tenths of inches are 2-3.
+      // Re-infer on every report so a stale pre-switch notification cannot leave
+      // us converting the new unit's raw value twice.
+      this.unit = raw < 600 ? "in" : "cm";
+      this.unitKnown = true;
+      this.heightMm = this.unit === "in" ? raw * 2.54 : raw;
+    } else if (opcode === 0x0e && payload.length >= 1) {
+      this.unit = payload[0] === 1 ? "in" : "cm";
+      this.unitKnown = true;
+    } else if (opcode === 0x20 && payload.length >= 1) {
+      this.limitFlags = payload[0];
+    } else if (opcode === 0x21 && payload.length === 2) {
+      const raw = payload.readUInt16BE(0);
+      this.limitMaxMm = this.unit === "in" ? raw * 2.54 : raw;
+    } else if (opcode === 0x22 && payload.length === 2) {
+      const raw = payload.readUInt16BE(0);
+      this.limitMinMm = this.unit === "in" ? raw * 2.54 : raw;
+    } else if (opcode === 0x1f && payload.length >= 1) {
+      this.locked = payload[0] === 1;
+    }
+  }
+
+  private async sendWakeSequence(count = 3): Promise<void> {
+    if (!this.inputChar) return;
+    for (let i = 0; i < count; i += 1) {
+      try {
+        await this.inputChar.writeAsync(COMMAND_PACKETS.wake, true);
+      } catch {
+        // Wake commands may fail; that is okay.
+      }
+      await delay(100);
+    }
+  }
+
+  private async sendProtocolCommand(command: ProtocolCommand): Promise<boolean> {
+    const config = this.variant;
+    const input = this.inputChar;
+    if (!this.isConnected() || !config || !input) throw new Error("Not connected to desk");
+
+    try {
+      if (config.requiresWake) await this.sendWakeSequence();
+      const packet = Buffer.from(COMMAND_PACKETS[command]);
+      await input.writeAsync(packet, true);
+      await delay(150);
+      await input.writeAsync(packet, true);
+      return true;
+    } catch (error) {
+      console.error("Error sending command:", error);
+      return false;
+    }
+  }
+
+  public async sendDeskCommand(command: string, logAs?: string): Promise<boolean> {
+    if (!this.isConnected() || !this.variant) throw new Error("Not connected to desk");
+    if (!(command in COMMAND_PACKETS)) return false;
+    const success = await this.sendProtocolCommand(command as ProtocolCommand);
+    if (success && (logAs === "sit" || logAs === "stand")) {
+      await logPosition(logAs);
+    }
+    return success;
+  }
+
+  public async sendSettingPacket(opcode: number, payload: Buffer = Buffer.alloc(0)): Promise<void> {
+    if (!this.isConnected() || !this.inputChar || !this.variant) {
+      throw new Error("Not connected to desk");
+    }
+    const packet = createCommandPacket(opcode, payload);
+    if (this.variant.requiresWake) await this.sendWakeSequence();
+    await this.inputChar.writeAsync(packet, true);
+    await delay(150);
+    await this.inputChar.writeAsync(packet, true);
+  }
+
+  public isHolding(): boolean {
+    return this.holdDirection !== null;
+  }
+
+  /** The active configured limit for a direction, if that limit flag is set. */
+  private activeLimit(direction: HoldDirection): number | null {
+    const flags = this.limitFlags ?? 0;
+    if (direction === "up" && (flags & 0x01) !== 0) return this.limitMaxMm;
+    if (direction === "down" && (flags & 0x10) !== 0) return this.limitMinMm;
+    return null;
+  }
+
+  /** At or beyond the configured limit — a move must not start from here. */
+  private atOrPastLimit(direction: HoldDirection): boolean {
+    const limit = this.activeLimit(direction);
+    if (limit === null) return false;
+    if (direction === "up") return this.heightMm >= limit;
+    return this.heightMm <= limit;
+  }
+
+  /**
+   * Pre-emptive stop for a hold. The 3 cm margin only applies when the hold
+   * started far enough away to absorb the desk's deceleration; starting
+   * inside the margin still allows moving towards the actual limit.
+   */
+  private shouldStopForLimit(direction: HoldDirection, startHeight: number): boolean {
+    const limit = this.activeLimit(direction);
+    if (limit === null) return false;
+    const remaining = direction === "up" ? limit - this.heightMm : this.heightMm - limit;
+    if (remaining <= 0) return true;
+    const startRemaining = direction === "up" ? limit - startHeight : startHeight - limit;
+    return startRemaining > HOLD_LIMIT_MARGIN_MM && remaining <= HOLD_LIMIT_MARGIN_MM;
+  }
+
+  private async sendStopTicks(): Promise<void> {
+    const input = this.inputChar;
+    if (!input || !this.isConnected()) return;
+    try {
+      await input.writeAsync(COMMAND_PACKETS.stop, true);
+      await delay(100);
+      await input.writeAsync(COMMAND_PACKETS.stop, true);
+    } catch (error) {
+      console.error("Could not send stop to the desk:", error);
+    }
+  }
+
+  /**
+   * Begin hold-to-move: tick 0x01/0x02 every 150 ms until release, limit or
+   * timeout. Returns null on success, or an error message.
+   */
+  public async startHold(direction: HoldDirection): Promise<string | null> {
+    if (!this.isConnected()) return "Not connected to desk";
+    if (this.limitsSaveInProgress) return "A height-limit save is in progress";
+    if (this.holdPromise) {
+      return this.holdDirection === direction ? null : "The desk is already moving";
+    }
+    if (this.heightMm <= 0) return "No height reading from the desk yet";
+    if (this.limitFlags === null) return "Height limits are not loaded yet";
+    if (this.atOrPastLimit(direction)) {
+      return direction === "up" ? "Maximum height limit reached" : "Minimum height limit reached";
+    }
+
+    this.holdDirection = direction;
+    this.holdStopReason = null;
+    this.holdStartedAt = Date.now();
+    this.holdPromise = this.runHoldLoop(direction).finally(() => {
+      this.holdDirection = null;
+      this.holdPromise = null;
+    });
+    return null;
+  }
+
+  public async stopHold(): Promise<void> {
+    this.holdDirection = null;
+    const loop = this.holdPromise;
+    // Pre-empt the loop's 150 ms sleep and ask the desk to stop right away.
+    await this.sendStopTicks();
+    if (loop) await loop;
+  }
+
+  /** Send exactly one direction tick — the smallest move unit. */
+  public async stepHold(direction: HoldDirection): Promise<string | null> {
+    if (!this.isConnected()) return "Not connected to desk";
+    if (this.limitsSaveInProgress) return "A height-limit save is in progress";
+    if (this.holdPromise) return "The desk is already moving";
+    if (this.heightMm <= 0) return "No height reading from the desk yet";
+    if (this.limitFlags === null) return "Height limits are not loaded yet";
+    if (this.atOrPastLimit(direction)) {
+      return direction === "up" ? "Maximum height limit reached" : "Minimum height limit reached";
+    }
+
+    try {
+      await this.sendWakeSequence();
+      if (this.atOrPastLimit(direction)) {
+        return direction === "up" ? "Maximum height limit reached" : "Minimum height limit reached";
+      }
+      if (!this.inputChar || !this.isConnected()) return "Not connected to desk";
+      await this.inputChar.writeAsync(COMMAND_PACKETS[direction], true);
+      return null;
+    } catch (error) {
+      console.error("Single-step move failed:", error);
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  private async runHoldLoop(direction: HoldDirection): Promise<void> {
+    const input = this.inputChar;
+    if (!input) return;
+    try {
+      await this.sendWakeSequence();
+      const startHeight = this.heightMm;
+      let lastSeenHeight = this.heightMm;
+      let lastMovementAt = Date.now();
+
+      while (this.holdDirection === direction && this.isConnected()) {
+        if (this.shouldStopForLimit(direction, startHeight)) {
+          this.holdStopReason = "limit";
+          break;
+        }
+        if (Date.now() - this.holdStartedAt > HOLD_MAX_MS) {
+          this.holdStopReason = "timeout";
+          break;
+        }
+        if (Math.abs(this.heightMm - lastSeenHeight) >= 1) {
+          lastSeenHeight = this.heightMm;
+          lastMovementAt = Date.now();
+        } else if (Date.now() - lastMovementAt > HOLD_STALL_MS) {
+          this.holdStopReason = "stalled";
+          break;
+        }
+        await input.writeAsync(COMMAND_PACKETS[direction], true);
+        await delay(HOLD_TICK_MS);
+      }
+    } catch (error) {
+      this.holdStopReason = "error";
+      console.error("Hold-to-move failed:", error);
+    } finally {
+      await this.sendStopTicks();
+    }
+  }
+
+  public settingsPayload(): DeskSettings {
+    return {
+      unit: this.unit,
+      unit_known: this.unitKnown,
+      limit_flags: this.limitFlags,
+      max_mm: this.limitMaxMm,
+      min_mm: this.limitMinMm,
+      locked: this.locked,
+    };
+  }
+
+  public statusPayload(): DeskStatus & { variant: string | null } {
+    return {
+      connected: this.connected,
+      height: this.connected ? this.heightMm : null,
+      variant: this.variant?.name ?? null,
+      unit: this.unit,
+    };
+  }
+
+  private async waitForHeight(targetMm: number, timeoutMs = 60_000): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (this.limitsSaveAbort) return false;
+      if (Math.abs(this.heightMm - targetMm) <= 10) {
+        await delay(400);
+        if (Math.abs(this.heightMm - targetMm) <= 10) return true;
+      }
+      await delay(200);
+    }
+    return false;
+  }
+
+  /**
+   * Store new numeric limits. The firmware has no working numeric limit-set
+   * command on this desk, so travel to each target with 0x1B and store it with
+   * "set current height as min/max" commands (0x22 / 0x21).
+   * Returns null on success, or an error string.
+   */
+  public async saveHeightLimits(minMm: number, maxMm: number): Promise<string | null> {
+    if (this.limitsSaveInProgress) return "A height-limit save is already in progress";
+    if (!(minMm >= 300 && minMm < maxMm && maxMm <= 2000)) {
+      return "Limits must satisfy 30 cm <= min < max <= 200 cm";
+    }
+    if (this.heightMm <= 0) return "No height reading from the desk yet";
+
+    const startMm = Math.round(this.heightMm);
+    this.limitsSaveInProgress = true;
+    this.limitsSaveAbort = false;
+    let success = false;
+    try {
+      // Old limits could block travel to the new targets: clear both first.
+      await this.sendSettingPacket(0x23, Buffer.from([0x01]));
+      await delay(150);
+      await this.sendSettingPacket(0x23, Buffer.from([0x02]));
+      this.limitFlags = 0;
+      await delay(300);
+
+      await this.sendSettingPacket(0x1b, u16be(minMm));
+      if (!(await this.waitForHeight(minMm))) {
+        return this.limitsSaveAbort ? "Cancelled" : "Desk did not reach the new minimum height";
+      }
+      await this.sendSettingPacket(0x22);
+      await delay(300);
+
+      await this.sendSettingPacket(0x1b, u16be(maxMm));
+      if (!(await this.waitForHeight(maxMm))) {
+        return this.limitsSaveAbort ? "Cancelled" : "Desk did not reach the new maximum height";
+      }
+      await this.sendSettingPacket(0x21);
+      await delay(300);
+
+      if (minMm <= startMm && startMm <= maxMm) {
+        await this.sendSettingPacket(0x1b, u16be(startMm));
+        await this.waitForHeight(startMm);
+      }
+
+      await this.sendSettingPacket(0x20);
+      await delay(500);
+      success = true;
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    } finally {
+      if (!success) {
+        // Do not leave a half-applied limit behind.
+        try {
+          await this.sendSettingPacket(0x23, Buffer.from([0x01]));
+          await delay(150);
+          await this.sendSettingPacket(0x23, Buffer.from([0x02]));
+          this.limitFlags = 0;
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+      this.limitsSaveInProgress = false;
+    }
+  }
+}
+
+declare global {
+  var __standDeskRuntime: DeskRuntime | undefined;
+}
+
+/** One runtime per Node process, shared across all App Router route handlers. */
+export function getDeskRuntime(): DeskRuntime {
+  if (!globalThis.__standDeskRuntime) {
+    globalThis.__standDeskRuntime = new DeskRuntime();
+  }
+  return globalThis.__standDeskRuntime;
+}

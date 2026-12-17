@@ -1,0 +1,342 @@
+.page {
+  min-height: 100vh;
+  padding: 26px clamp(14px, 4vw, 44px) 52px;
+}
+
+.shell {
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brandMark {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 20px;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  box-shadow: 0 10px 30px rgba(37, 99, 235, 0.35);
+}
+
+.brandName {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.brandSub {
+  margin-top: 2px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sd-muted);
+}
+
+.headerMeta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.variantTag {
+  margin-inline-end: 0 !important;
+}
+
+.statusText {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.topGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.95fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.heightCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 186px;
+  overflow: hidden;
+  background:
+    radial-gradient(500px 220px at 100% 0%, rgba(91, 140, 255, 0.22), transparent 70%),
+    rgba(15, 26, 46, 0.82) !important;
+}
+
+.eyebrow {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sd-muted);
+}
+
+.heightRow {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.heightNumber {
+  font-size: clamp(54px, 7vw, 76px);
+  line-height: 1;
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+
+.heightUnit {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--sd-muted);
+}
+
+.heightNote {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.statCard {
+  display: flex;
+  align-items: center;
+}
+
+.statCard :global(.ant-card-body) {
+  padding: 16px 18px;
+  width: 100%;
+}
+
+.statCard :global(.ant-statistic-title) {
+  margin-bottom: 4px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sd-muted);
+}
+
+.statCard :global(.ant-statistic-content) {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.controlStack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.directionButtons {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.directionButtons :global(.ant-btn) {
+  height: 64px;
+  font-size: 18px;
+  font-weight: 650;
+  border-radius: 12px;
+  touch-action: none;
+  user-select: none;
+}
+
+.held {
+  box-shadow: 0 0 0 3px rgba(91, 140, 255, 0.35);
+  filter: brightness(1.12);
+}
+
+
+.controlHint {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.settingsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.settingsLabel {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.switchControl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.switchState {
+  min-width: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+  color: var(--sd-muted);
+}
+
+.limitFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  font-size: 12px;
+  color: var(--sd-muted);
+}
+
+.fieldControl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fieldControl :global(.ant-input-number) {
+  flex: 1;
+  min-width: 0;
+}
+
+.fieldUnit {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--sd-muted);
+}
+
+.saveButton {
+  margin-top: 12px;
+  height: 38px;
+  font-weight: 600;
+}
+
+.settingsNote {
+  display: block;
+  margin-top: 10px;
+  min-height: 16px;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.dimmed {
+  opacity: 0.62;
+  transition: opacity 0.15s ease;
+}
+
+.chartCard :global(.ant-card-head) {
+  border-bottom: 1px solid rgba(148, 163, 184, 0.09);
+}
+
+.chartBox {
+  width: 100%;
+  height: 200px;
+  margin-top: 4px;
+}
+
+.activityCard :global(.ant-card-body) {
+  padding-top: 4px;
+}
+
+.recentItem {
+  padding: 8px 0 !important;
+}
+
+.recentRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.recentMain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.recentMain :global(.ant-tag) {
+  margin-inline-end: 0;
+  text-transform: capitalize;
+}
+
+.shell :global(.ant-card) {
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.22);
+}
+
+@media (max-width: 980px) {
+  .topGrid,
+  .columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .statsGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .header {
+    align-items: flex-start;
+  }
+
+  .heightNumber {
+    font-size: 58px;
+  }
+}
