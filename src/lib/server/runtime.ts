@@ -5,6 +5,7 @@ import {
   addressFilePath,
   configFilePath,
   SAMPLE_HEARTBEAT_MS,
+  registerDeskConnection,
   recordHeightSample,
 } from "./activity";
 import {
@@ -227,6 +228,7 @@ export class DeskRuntime {
       peripheral.on("disconnect", this.onPeripheralDisconnect);
       await output.subscribeAsync();
       this.connected = true;
+      registerDeskConnection(variant.name, peripheral.id);
       this.startActivityHeartbeat();
 
       await this.cacheVariant(variant);

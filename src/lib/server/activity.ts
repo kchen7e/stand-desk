@@ -1,14 +1,19 @@
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type { ActivityData, ActivityEntry, DailyStat, HourlyStat } from "@/lib/desk";
-import { ADDRESS_CACHE_FILE, CONFIG_CACHE_FILE } from "./protocol";
+import { ADDRESS_CACHE_FILE, CONFIG_CACHE_FILE, normalizeAddress } from "./protocol";
 
 export const ACTIVITY_DB_FILE = ".desk_activity.db";
 export const DEFAULT_SIT_STAND_THRESHOLD_MM = 865;
 export const SAMPLE_HEARTBEAT_MS = 30_000;
 
 const MAX_SAMPLE_GAP_MS = 75_000;
-const THRESHOLD_KEY = "sit_stand_threshold_mm";
+
+export interface DeskIdentity {
+  variant: string;
+  address: string;
+}
 
 /** All local state lives in the Next project root (override with DESK_DATA_DIR). */
 export function dataDir(): string {
@@ -36,22 +41,130 @@ const globalForActivity = globalThis as typeof globalThis & {
   __standDeskActivityDb?: ActivityDbHandle;
 };
 
+function tableExists(db: DatabaseSync, name: string): boolean {
+  return (
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !==
+    undefined
+  );
+}
+
+function readLegacyIdentity(): DeskIdentity | null {
+  try {
+    const variant = readFileSync(configFilePath(), "utf8").trim();
+    const address = normalizeAddress(readFileSync(addressFilePath(), "utf8"));
+    return variant && address ? { variant, address } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One-time move from the original unscoped tables to the desk-identity schema. */
+function migrateLegacyActivity(db: DatabaseSync): void {
+  const hasSamples = tableExists(db, "height_samples");
+  const hasSettings = tableExists(db, "app_settings");
+  if (!hasSamples && !hasSettings) return;
+
+  const identity = readLegacyIdentity();
+  if (!identity) {
+    console.warn(
+      "Legacy activity tables found, but .desk_address/.desk_config are missing - leaving them untouched.",
+    );
+    return;
+  }
+
+  const now = Date.now();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.prepare("INSERT OR IGNORE INTO desk_config (desk_variant) VALUES (?)").run(identity.variant);
+    db.prepare(
+      `INSERT INTO desk_addresses (desk_variant, desk_address, first_seen_at, last_connected_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(desk_variant, desk_address) DO UPDATE SET
+         last_connected_at = excluded.last_connected_at`,
+    ).run(identity.variant, identity.address, now, now);
+
+    let threshold = DEFAULT_SIT_STAND_THRESHOLD_MM;
+    if (hasSettings) {
+      const row = db
+        .prepare("SELECT value FROM app_settings WHERE key = ?")
+        .get("sit_stand_threshold_mm") as { value?: string } | undefined;
+      const parsed = row?.value === undefined ? Number.NaN : Number(row.value);
+      if (Number.isFinite(parsed) && parsed > 0) threshold = Math.round(parsed);
+    }
+    db.prepare(
+      `INSERT INTO settings (desk_variant, desk_address, sit_stand_threshold_mm, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(desk_variant, desk_address) DO UPDATE SET
+         sit_stand_threshold_mm = excluded.sit_stand_threshold_mm,
+         updated_at = excluded.updated_at`,
+    ).run(identity.variant, identity.address, threshold, now);
+
+    let migrated = 0;
+    if (hasSamples) {
+      const row = db.prepare("SELECT COUNT(*) AS n FROM height_samples").get() as { n: number };
+      migrated = Number(row.n);
+      db.prepare(
+        `INSERT INTO activity (desk_variant, desk_address, ts, height_mm)
+         SELECT ?, ?, ts, height_mm FROM height_samples ORDER BY ts, id`,
+      ).run(identity.variant, identity.address);
+      db.exec("DROP TABLE height_samples");
+    }
+    if (hasSettings) db.exec("DROP TABLE app_settings");
+    db.exec("PRAGMA user_version = 1");
+    db.exec("COMMIT");
+    console.log(
+      `Migrated ${migrated} activity samples to the desk-identity schema (${identity.variant}, ${identity.address})`,
+    );
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 function openDatabase(file: string): DatabaseSync {
   const db = new DatabaseSync(file);
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA busy_timeout = 2000;
-    CREATE TABLE IF NOT EXISTS height_samples (
+    PRAGMA foreign_keys = ON;
+
+    CREATE TABLE IF NOT EXISTS desk_config (
+      desk_variant TEXT PRIMARY KEY
+    );
+
+    CREATE TABLE IF NOT EXISTS desk_addresses (
+      desk_variant TEXT NOT NULL,
+      desk_address TEXT NOT NULL,
+      first_seen_at INTEGER NOT NULL,
+      last_connected_at INTEGER NOT NULL,
+      PRIMARY KEY (desk_variant, desk_address),
+      FOREIGN KEY (desk_variant) REFERENCES desk_config (desk_variant) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS settings (
+      desk_variant TEXT NOT NULL,
+      desk_address TEXT NOT NULL,
+      sit_stand_threshold_mm INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (desk_variant, desk_address),
+      FOREIGN KEY (desk_variant, desk_address)
+        REFERENCES desk_addresses (desk_variant, desk_address) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS activity (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      desk_variant TEXT NOT NULL,
+      desk_address TEXT NOT NULL,
       ts INTEGER NOT NULL,
-      height_mm REAL NOT NULL
+      height_mm REAL NOT NULL,
+      FOREIGN KEY (desk_variant, desk_address)
+        REFERENCES desk_addresses (desk_variant, desk_address) ON DELETE CASCADE
     );
-    CREATE INDEX IF NOT EXISTS idx_height_samples_ts ON height_samples(ts);
-    CREATE TABLE IF NOT EXISTS app_settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    );
+
+    CREATE INDEX IF NOT EXISTS idx_activity_identity_ts
+      ON activity (desk_variant, desk_address, ts);
   `);
+  migrateLegacyActivity(db);
   return db;
 }
 
@@ -71,30 +184,90 @@ function getDb(): DatabaseSync {
   return db;
 }
 
-/** The configured height line: below = sit, at or above = stand. */
-export function getSitStandThresholdMm(): number {
+/** All known desks, most recently connected first. */
+export function getKnownDeskIdentities(): DeskIdentity[] {
+  return getDb()
+    .prepare(
+      `SELECT desk_variant AS variant, desk_address AS address
+       FROM desk_addresses
+       ORDER BY last_connected_at DESC, rowid DESC`,
+    )
+    .all() as unknown as DeskIdentity[];
+}
+
+/** The most recently connected desk is the active one for settings and activity. */
+export function getActiveDeskIdentity(): DeskIdentity | null {
+  return getKnownDeskIdentities()[0] ?? null;
+}
+
+export function getDeskIdentityForAddress(address: string): DeskIdentity | null {
   const row = getDb()
-    .prepare("SELECT value FROM app_settings WHERE key = ?")
-    .get(THRESHOLD_KEY) as { value?: string } | undefined;
-  const parsed = row?.value === undefined ? Number.NaN : Number(row.value);
+    .prepare(
+      `SELECT desk_variant AS variant, desk_address AS address
+       FROM desk_addresses
+       WHERE desk_address = ?
+       ORDER BY last_connected_at DESC
+       LIMIT 1`,
+    )
+    .get(normalizeAddress(address)) as unknown as DeskIdentity | undefined;
+  return row ?? null;
+}
+
+/** Record a successful connection and make this desk the active one. */
+export function registerDeskConnection(
+  variant: string,
+  address: string,
+  when = Date.now(),
+): DeskIdentity {
+  const normalized = normalizeAddress(address);
+  const db = getDb();
+  db.prepare("INSERT OR IGNORE INTO desk_config (desk_variant) VALUES (?)").run(variant);
+  db.prepare(
+    `INSERT INTO desk_addresses (desk_variant, desk_address, first_seen_at, last_connected_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(desk_variant, desk_address) DO UPDATE SET
+       last_connected_at = excluded.last_connected_at`,
+  ).run(variant, normalized, when, when);
+  db.prepare(
+    `INSERT OR IGNORE INTO settings (desk_variant, desk_address, sit_stand_threshold_mm, updated_at)
+     VALUES (?, ?, ?, ?)`,
+  ).run(variant, normalized, DEFAULT_SIT_STAND_THRESHOLD_MM, when);
+  return { variant, address: normalized };
+}
+
+/** The configured height line for a desk: below = sit, at or above = stand. */
+export function getSitStandThresholdMm(identity: DeskIdentity | null = getActiveDeskIdentity()): number {
+  if (!identity) return DEFAULT_SIT_STAND_THRESHOLD_MM;
+  const row = getDb()
+    .prepare(
+      "SELECT sit_stand_threshold_mm FROM settings WHERE desk_variant = ? AND desk_address = ?",
+    )
+    .get(identity.variant, identity.address) as { sit_stand_threshold_mm?: number } | undefined;
+  const parsed = row?.sit_stand_threshold_mm === undefined ? Number.NaN : Number(row.sit_stand_threshold_mm);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_SIT_STAND_THRESHOLD_MM;
 }
 
 export function setSitStandThresholdMm(value: number): number {
+  const identity = getActiveDeskIdentity();
+  if (!identity) throw new Error("No desk is registered yet");
   const rounded = Math.round(value);
   getDb()
     .prepare(
-      `INSERT INTO app_settings (key, value) VALUES (?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      `INSERT INTO settings (desk_variant, desk_address, sit_stand_threshold_mm, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(desk_variant, desk_address) DO UPDATE SET
+         sit_stand_threshold_mm = excluded.sit_stand_threshold_mm,
+         updated_at = excluded.updated_at`,
     )
-    .run(THRESHOLD_KEY, String(rounded));
+    .run(identity.variant, identity.address, rounded, Date.now());
   return rounded;
 }
 
 /**
- * Append a raw height reading. Readings are taken while the BLE connection is
- * live; a heartbeat repeats the current height while it is idle. All time and
- * transition statistics are derived from these rows in memory on request.
+ * Append a raw height reading for the active desk. Readings are taken while
+ * the BLE connection is live; a heartbeat repeats the current height while it
+ * is idle. All time and recent-change views are derived from these rows in
+ * memory on request.
  */
 export function recordHeightSample(
   heightMm: number,
@@ -102,10 +275,16 @@ export function recordHeightSample(
   heartbeat = false,
 ): void {
   if (!Number.isFinite(heightMm) || heightMm <= 0) return;
+  const identity = getActiveDeskIdentity();
+  if (!identity) return;
   const db = getDb();
   const last = db
-    .prepare("SELECT ts, height_mm FROM height_samples ORDER BY id DESC LIMIT 1")
-    .get() as { ts: number; height_mm: number } | undefined;
+    .prepare(
+      `SELECT ts, height_mm FROM activity
+       WHERE desk_variant = ? AND desk_address = ?
+       ORDER BY id DESC LIMIT 1`,
+    )
+    .get(identity.variant, identity.address) as { ts: number; height_mm: number } | undefined;
   if (last) {
     const sameHeight = Math.abs(last.height_mm - heightMm) < 0.5;
     const elapsed = timestamp - last.ts;
@@ -115,7 +294,9 @@ export function recordHeightSample(
     if (!heartbeat && sameHeight && elapsed < SAMPLE_HEARTBEAT_MS) return;
     if (heartbeat && elapsed < 1_000) return;
   }
-  db.prepare("INSERT INTO height_samples (ts, height_mm) VALUES (?, ?)").run(timestamp, heightMm);
+  db.prepare(
+    "INSERT INTO activity (desk_variant, desk_address, ts, height_mm) VALUES (?, ?, ?, ?)",
+  ).run(identity.variant, identity.address, timestamp, heightMm);
 }
 
 export type SitStandPosition = "sit" | "stand";
@@ -154,10 +335,17 @@ function blankHourly(): HourlyStat[] {
 }
 
 export async function getActivityData(now = Date.now()): Promise<ActivityData> {
-  const thresholdMm = getSitStandThresholdMm();
-  const samples = getDb()
-    .prepare("SELECT ts, height_mm FROM height_samples ORDER BY ts ASC, id ASC")
-    .all() as unknown as SampleRow[];
+  const identity = getActiveDeskIdentity();
+  const thresholdMm = getSitStandThresholdMm(identity);
+  const samples = identity
+    ? (getDb()
+        .prepare(
+          `SELECT ts, height_mm FROM activity
+           WHERE desk_variant = ? AND desk_address = ?
+           ORDER BY ts ASC, id ASC`,
+        )
+        .all(identity.variant, identity.address) as unknown as SampleRow[])
+    : [];
 
   const daily = new Map<string, DailyStat>();
   const hourly = blankHourly();
@@ -215,8 +403,7 @@ export async function getActivityData(now = Date.now()): Promise<ActivityData> {
     }
   }
 
-  // A transition is a sustained change of height classification while we were
-  // continuously observing (small gaps only). Threshold changes reclassify history.
+  // Recent activity: sustained changes of side while continuously observing.
   const recent: ActivityEntry[] = [];
   let previousPosition: SitStandPosition | null = null;
   let previousTs = 0;

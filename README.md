@@ -50,6 +50,11 @@ try to own the same BLE desk connection.
 Raw height samples are stored in a local SQLite database (`.desk_activity.db`)
 and the activity view is calculated in memory on each `/api/activity` request:
 
+- The database is normalised around desk identity: `desk_config` holds each
+  desk variant (primary key), `desk_addresses` holds one row per
+  `(desk_variant, desk_address)` pair, and both `settings` and `activity`
+  reference that pair with composite foreign keys. The most recently connected
+  address is the active desk.
 - While connected, every height change is recorded plus a 30 s heartbeat.
 - **Below the Sit/stand line = Sit; at or above it = Stand.** The line defaults to
   86.5 cm (the midpoint of the 68.0–104.9 cm limits) and can be changed in Desk
