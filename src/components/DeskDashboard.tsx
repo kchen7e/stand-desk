@@ -337,7 +337,20 @@ export default function DeskDashboard() {
             </div>
             <div>
               <div className={styles.brandName}>StandDesk</div>
-              <div className={styles.brandSub}>{t("header.controlPanel")}</div>
+              <div className={styles.brandMeta}>
+                <div className={styles.brandSub}>{t("header.controlPanel")}</div>
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<TranslationOutlined />}
+                  className={styles.languageToggle}
+                  onClick={() => setLanguage((current) => (current === "en" ? "zh" : "en"))}
+                  aria-label={t("header.switchLanguage")}
+                  title={t("header.switchLanguage")}
+                >
+                  {t(language === "en" ? "language.english" : "language.chinese")}
+                </Button>
+              </div>
             </div>
           </div>
 
@@ -349,15 +362,6 @@ export default function DeskDashboard() {
                 {t("header.connectNow")}
               </Button>
             ) : null}
-            <Button
-              size="small"
-              icon={<TranslationOutlined />}
-              onClick={() => setLanguage((current) => (current === "en" ? "zh" : "en"))}
-              aria-label={t("header.switchLanguage")}
-              title={t("header.switchLanguage")}
-            >
-              {t(language === "en" ? "language.chinese" : "language.english")}
-            </Button>
           </div>
         </header>
 

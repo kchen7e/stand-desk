@@ -43,11 +43,29 @@
 }
 
 .brandSub {
-  margin-top: 2px;
   font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--sd-muted);
+}
+
+.brandMeta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.brandMeta .languageToggle {
+  height: 22px;
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--sd-muted);
+}
+
+.brandMeta .languageToggle:hover {
+  color: #dbe6f6 !important;
+  background: rgba(148, 163, 184, 0.08);
 }
 
 .headerMeta {
