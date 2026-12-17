@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Card, Empty } from "antd";
 import {
   Bar,
@@ -39,9 +40,10 @@ function weekdayLabel(date: string): string {
 interface DailyActivityChartProps {
   daily: DailyStat[];
   className?: string;
+  extra?: ReactNode;
 }
 
-export function DailyActivityChart({ daily, className }: DailyActivityChartProps) {
+export function DailyActivityChart({ daily, className, extra }: DailyActivityChartProps) {
   const dailyData = daily.map((stat) => ({
     ...stat,
     label: weekdayLabel(stat.date),
@@ -53,11 +55,12 @@ export function DailyActivityChart({ daily, className }: DailyActivityChartProps
     <Card
       title="Daily activity (Mon-Sun, minutes)"
       className={className ? `${styles.chartCard} ${className}` : styles.chartCard}
+      extra={extra}
     >
       {dailyData.length === 0 ? (
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No activity recorded yet" />
       ) : (
-        <div className={styles.chartBox}>
+        <div className={styles.chartBox} onClick={(event) => event.stopPropagation()}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={dailyData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
               <CartesianGrid stroke={GRID_COLOUR} vertical={false} />
@@ -110,7 +113,7 @@ export function HourlyDistributionChart({ hourly }: HourlyDistributionChartProps
 
   return (
     <Card title="Hourly distribution (minutes)" className={styles.chartCard}>
-      <div className={styles.chartBox}>
+      <div className={styles.chartBox} onClick={(event) => event.stopPropagation()}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={hourlyData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
             <CartesianGrid stroke={GRID_COLOUR} vertical={false} />

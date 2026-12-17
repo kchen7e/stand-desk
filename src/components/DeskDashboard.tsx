@@ -25,6 +25,7 @@ import {
   ColumnHeightOutlined,
   LinkOutlined,
   ReloadOutlined,
+  SwapOutlined,
 } from "@ant-design/icons";
 import { DailyActivityChart, HourlyDistributionChart } from "./ActivityCharts";
 import PostureIcon, { type DeskPosture } from "./PostureIcon";
@@ -67,6 +68,7 @@ export default function DeskDashboard() {
   const [minInput, setMinInput] = useState<number | null>(null);
   const [maxInput, setMaxInput] = useState<number | null>(null);
   const [lineInput, setLineInput] = useState<number | null>(null);
+  const [dailyFlipped, setDailyFlipped] = useState(false);
 
   const connected = status?.connected ?? false;
   const unit: DeskUnit = settings?.unit ?? status?.unit ?? "cm";
@@ -393,7 +395,87 @@ export default function DeskDashboard() {
             </Card>
           </Card>
 
-          <DailyActivityChart daily={daily} className={styles.dailyCard} />
+          <div className={`${styles.dailyFlip} ${dailyFlipped ? styles.flipped : ""}`}>
+            <div className={styles.flipInner}>
+              <div
+                className={`${styles.flipFace} ${styles.flipFront}`}
+                aria-hidden={dailyFlipped}
+                onClick={() => setDailyFlipped(true)}
+              >
+                <DailyActivityChart
+                  daily={daily}
+                  className={styles.dailyCard}
+                  extra={
+                    <button
+                      type="button"
+                      className={styles.flipHint}
+                      aria-label="Show recent activity"
+                      tabIndex={dailyFlipped ? -1 : 0}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setDailyFlipped(true);
+                      }}
+                    >
+                      <span className={styles.flipHintLabel}>Recent activity</span> <SwapOutlined />
+                    </button>
+                  }
+                />
+              </div>
+
+              <div
+                className={`${styles.flipFace} ${styles.flipBack}`}
+                aria-hidden={!dailyFlipped}
+                onClick={() => setDailyFlipped(false)}
+              >
+                <Card
+                  title="Recent activity"
+                  className={`${styles.chartCard} ${styles.recentCard}`}
+                  extra={
+                    <button
+                      type="button"
+                      className={styles.flipHint}
+                      aria-label="Show daily activity"
+                      tabIndex={dailyFlipped ? 0 : -1}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setDailyFlipped(false);
+                      }}
+                    >
+                      <span className={styles.flipHintLabel}>Daily activity</span> <SwapOutlined />
+                    </button>
+                  }
+                >
+                  {recent.length === 0 ? (
+                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No activity recorded yet" />
+                  ) : (
+                    <div
+                      className={styles.recentScroll}
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <Listy
+                        items={recent}
+                        rowKey={(item) => `${item.timestamp}-${item.position}`}
+                        virtual={false}
+                        itemRender={(item) => (
+                          <div className={styles.recentItem}>
+                            <div className={styles.recentRow}>
+                              <span className={styles.recentMain}>
+                                <Tag color={item.position === "sit" ? "blue" : "green"}>
+                                  {item.position === "sit" ? "Sit" : "Stand"}
+                                </Tag>
+                                <Text>{item.time}</Text>
+                              </span>
+                              <Text type="secondary">{item.date}</Text>
+                            </div>
+                          </div>
+                        )}
+                      />
+                    </div>
+                  )}
+                </Card>
+              </div>
+            </div>
+          </div>
         </section>
 
         <div className={styles.columns}>
@@ -515,31 +597,6 @@ export default function DeskDashboard() {
 
           <div className={styles.stack}>
             <HourlyDistributionChart hourly={hourly} />
-
-            <Card title="Recent activity" className={styles.activityCard}>
-              {recent.length === 0 ? (
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No activity recorded yet" />
-              ) : (
-                <Listy
-                  items={recent}
-                  rowKey={(item) => `${item.timestamp}-${item.position}`}
-                  virtual={false}
-                  itemRender={(item) => (
-                    <div className={styles.recentItem}>
-                      <div className={styles.recentRow}>
-                        <span className={styles.recentMain}>
-                          <Tag color={item.position === "sit" ? "blue" : "green"}>
-                            {item.position === "sit" ? "Sit" : "Stand"}
-                          </Tag>
-                          <Text>{item.time}</Text>
-                        </span>
-                        <Text type="secondary">{item.date}</Text>
-                      </div>
-                    </div>
-                  )}
-                />
-              )}
-            </Card>
           </div>
         </div>
       </div>
