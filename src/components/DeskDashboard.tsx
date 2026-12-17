@@ -30,7 +30,7 @@ import {
   SwapOutlined,
   TranslationOutlined,
 } from "@ant-design/icons";
-import { DailyActivityChart, HourlyDistributionChart } from "./ActivityCharts";
+import { DailyActivityChart, HourlyDistributionChart, WeeklyActivityChart } from "./ActivityCharts";
 import PostureIcon, { type DeskPosture } from "./PostureIcon";
 import {
   displayToMm,
@@ -116,6 +116,7 @@ export default function DeskDashboard() {
           : t("height.waiting");
 
   const daily = activity?.daily_stats ?? [];
+  const weekly = activity?.weekly_stats ?? [];
   const hourly = activity?.hourly_distribution ?? [];
   const recent = activity?.recent ?? [];
 
@@ -396,7 +397,13 @@ export default function DeskDashboard() {
                       </span>
                     ) : null}
                     <div className={styles.heightRow}>
-                      <span className={styles.heightNumber}>{heightText}</span>
+                      <span
+                  className={`${styles.heightNumber} ${
+                    heightText.length >= 5 ? styles.heightNumberCompact : ""
+                  }`}
+                >
+                  {heightText}
+                </span>
                       <span className={styles.heightUnit}>{unitLabel}</span>
                     </div>
                     <Text type="secondary" className={styles.heightNote}>
@@ -694,7 +701,10 @@ export default function DeskDashboard() {
           </div>
         </section>
 
-        <DailyActivityChart daily={daily} t={t} />
+        <div className={styles.activityRow}>
+          <DailyActivityChart daily={daily} t={t} />
+          <WeeklyActivityChart weekly={weekly} t={t} language={language} />
+        </div>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
-# StandDesk — full-stack Next.js dashboard
+# StandDesk — full-stack Next.js Dashboard
 
-A TypeScript / Next.js (App Router) version of the local StandDesk dashboard,
+A TypeScript / Next.js (App Router) version of the local StandDesk Dashboard,
 built with [Ant Design](https://ant.design/) 6 and Recharts.
 
 The BLE connection now lives in this project too: App Router route handlers use
@@ -9,7 +9,7 @@ maintained noble fork) for CoreBluetooth on macOS. **No Python service is
 needed** — the original Python implementation in the parent folder remains
 untouched as a reference/CLI alternative.
 
-![StandDesk Next.js dashboard](./screenshot.png)
+![StandDesk Next.js Dashboard](./screenshot.png)
 
 ## Requirements
 
@@ -45,7 +45,8 @@ try to own the same BLE desk connection.
   `/api/disconnect` pauses auto-connect until the next explicit connect.
 - Settings panel is disabled while connecting, waiting for a stable reading, or
   reading/saving settings
-- Daily and hourly activity charts in minutes (hover a Daily activity bar for that day's Sit/Stand minutes); Hourly Distribution flips to the recent activity list, and the Desk Controls card flips to Desk Settings
+- Daily and hourly activity charts in minutes (hover a Daily activity bar for that day's Sit/Stand minutes); Weekly Activity breaks the current month into Monday–Sunday weeks (clipped to the month)
+- Hourly Distribution flips to the recent activity list, and the Desk Controls card flips to Desk Settings
 - Hold-to-move guard: 150 ms direction ticks, stop at the configured height limit (3 cm safety margin for the desk's deceleration), stall/timeout safety stops and automatic stop on release, blur or hidden tab
 - No 3D desk preview and no Memory 3/4 controls
 

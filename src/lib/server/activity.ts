@@ -1,7 +1,7 @@
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import type { ActivityData, ActivityDelta, ActivityEntry, DailyStat, HourlyStat } from "@/lib/desk";
+import type { ActivityData, ActivityDelta, ActivityEntry, DailyStat, HourlyStat, WeeklyStat } from "@/lib/desk";
 import { normalizeAddress } from "./protocol";
 
 export const ACTIVITY_DB_FILE = ".desk_activity.db";
@@ -355,6 +355,43 @@ function buildWeekStats(daily: Map<string, DailyStat>, now: number): DailyStat[]
   });
 }
 
+/** Monday–Sunday weeks covering the current month, clipped to month boundaries. */
+function buildMonthWeekStats(daily: Map<string, DailyStat>, now: number): WeeklyStat[] {
+  const today = new Date(now);
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+  const weeks: WeeklyStat[] = [];
+  let monday = startOfWeekMonday(monthStart);
+
+  while (monday <= monthEnd) {
+    const start = monday < monthStart ? monthStart : monday;
+    const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+    const end = sunday > monthEnd ? monthEnd : sunday;
+
+    let sitMs = 0;
+    let standMs = 0;
+    const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    while (cursor <= end) {
+      const day = daily.get(dateLabel(cursor));
+      if (day) {
+        sitMs += day.sit_ms;
+        standMs += day.stand_ms;
+      }
+      cursor.setDate(cursor.getDate() + 1);
+    }
+
+    weeks.push({
+      start: dateLabel(start),
+      end: dateLabel(end),
+      sit_ms: sitMs,
+      stand_ms: standMs,
+    });
+    monday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
+  }
+
+  return weeks;
+}
+
 /**
  * Keep the full activity history in memory after the first read. Every later
  * call reads only rows inserted after the last seen id, then reuses the cache.
@@ -497,9 +534,11 @@ export async function getActivityData(now = Date.now()): Promise<ActivityData> {
   }
 
   const dailyStats = buildWeekStats(daily, now);
+  const weeklyStats = buildMonthWeekStats(daily, now);
 
   return {
     daily_stats: dailyStats,
+    weekly_stats: weeklyStats,
     hourly_distribution: hourly,
     recent: recent.slice(-20).reverse(),
     sit_stand_threshold_mm: thresholdMm,
@@ -522,6 +561,25 @@ export function diffActivity(previous: ActivityData, next: ActivityData): Activi
       return day.sit_ms !== before.sit_ms || day.stand_ms !== before.stand_ms;
     });
     if (changedDays.length > 0) delta.daily_stats = changedDays;
+  }
+
+  const previousWeeks = previous.weekly_stats ?? [];
+  const nextWeeks = next.weekly_stats ?? [];
+  const sameWeeks =
+    previousWeeks.length === nextWeeks.length &&
+    previousWeeks.every(
+      (week, index) =>
+        week.start === nextWeeks[index]?.start && week.end === nextWeeks[index]?.end,
+    );
+  if (!sameWeeks) {
+    delta.weekly_stats = nextWeeks;
+    delta.replace_weekly = true;
+  } else {
+    const changedWeeks = nextWeeks.filter((week, index) => {
+      const before = previousWeeks[index];
+      return week.sit_ms !== before.sit_ms || week.stand_ms !== before.stand_ms;
+    });
+    if (changedWeeks.length > 0) delta.weekly_stats = changedWeeks;
   }
 
   const previousHours = new Map(previous.hourly_distribution.map((item) => [item.hour, item]));

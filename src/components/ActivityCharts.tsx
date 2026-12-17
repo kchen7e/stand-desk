@@ -12,8 +12,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { DailyStat, HourlyStat } from "@/lib/desk";
-import type { MessageKey, Translator } from "@/lib/i18n";
+import type { DailyStat, HourlyStat, WeeklyStat } from "@/lib/desk";
+import type { Language, MessageKey, Translator } from "@/lib/i18n";
 import styles from "./DeskDashboard.module.css";
 
 const SIT_COLOUR = "#60a5fa";
@@ -165,6 +165,88 @@ export function HourlyDistributionChart({ hourly, t, className, extra }: HourlyD
           </BarChart>
         </ResponsiveContainer>
       </div>
+    </Card>
+  );
+}
+
+function formatMonthLabel(monthKey: string, language: Language): string {
+  const [year, month] = monthKey.split("-").map(Number);
+  const date = new Date(year, (month || 1) - 1, 1);
+  return new Intl.DateTimeFormat(language === "zh" ? "zh-CN" : "en-GB", {
+    month: "long",
+    year: "numeric",
+  }).format(date);
+}
+
+function weekRangeLabel(week: WeeklyStat): string {
+  const startDay = Number(week.start.slice(8, 10));
+  const endDay = Number(week.end.slice(8, 10));
+  return startDay === endDay ? `${startDay}` : `${startDay}\u2013${endDay}`;
+}
+
+interface WeeklyActivityChartProps {
+  weekly: WeeklyStat[];
+  t: Translator;
+  language: Language;
+  className?: string;
+}
+
+export function WeeklyActivityChart({ weekly, t, language, className }: WeeklyActivityChartProps) {
+  const now = new Date();
+  const fallbackMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const monthKey = weekly[0]?.start.slice(0, 7) ?? fallbackMonth;
+  const title = t("charts.weeklyTitle").replace("{month}", formatMonthLabel(monthKey, language));
+  const weeklyData = weekly.map((week) => ({
+    ...week,
+    label: weekRangeLabel(week),
+    sit_minutes: toMinutes(week.sit_ms),
+    stand_minutes: toMinutes(week.stand_ms),
+  }));
+
+  return (
+    <Card
+      title={title}
+      className={className ? `${styles.chartCard} ${className}` : styles.chartCard}
+    >
+      {weeklyData.length === 0 ? (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("charts.weeklyEmpty")} />
+      ) : (
+        <div className={styles.chartBox} onClick={(event) => event.stopPropagation()}>
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={weeklyData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
+              <CartesianGrid stroke={GRID_COLOUR} vertical={false} />
+              <XAxis
+                dataKey="label"
+                interval={0}
+                tick={{ fill: AXIS_COLOUR, fontSize: 11 }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis
+                allowDecimals={false}
+                tick={{ fill: AXIS_COLOUR, fontSize: 11 }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                cursor={{ fill: "rgba(148,163,184,0.08)" }}
+                formatter={(value) => `${Number(value).toFixed(1)} ${t("charts.minuteUnit")}`}
+              />
+              <Legend itemSorter={null} wrapperStyle={{ fontSize: 12 }} />
+              <Bar dataKey="stand_minutes" name={t("charts.stand")} stackId="w" fill={STAND_COLOUR} maxBarSize={44} />
+              <Bar
+                dataKey="sit_minutes"
+                name={t("charts.sit")}
+                stackId="w"
+                fill={SIT_COLOUR}
+                radius={[4, 4, 0, 0]}
+                maxBarSize={44}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
     </Card>
   );
 }

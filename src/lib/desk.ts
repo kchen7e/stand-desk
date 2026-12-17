@@ -25,6 +25,15 @@ export interface HourlyStat {
   stand_ms: number;
 }
 
+export interface WeeklyStat {
+  /** First day of the Monday–Sunday week inside the current month (YYYY-MM-DD). */
+  start: string;
+  /** Last day of the Monday–Sunday week inside the current month (YYYY-MM-DD). */
+  end: string;
+  sit_ms: number;
+  stand_ms: number;
+}
+
 export interface ActivityEntry {
   timestamp: string;
   position: "sit" | "stand";
@@ -35,6 +44,7 @@ export interface ActivityEntry {
 
 export interface ActivityData {
   daily_stats: DailyStat[];
+  weekly_stats: WeeklyStat[];
   hourly_distribution: HourlyStat[];
   recent: ActivityEntry[];
   /** Height below this line counts as sit; at or above counts as stand. */
@@ -44,11 +54,14 @@ export interface ActivityData {
 /** Only the activity fields that changed since the previous snapshot. */
 export interface ActivityDelta {
   daily_stats?: DailyStat[];
+  weekly_stats?: WeeklyStat[];
   hourly_distribution?: HourlyStat[];
   recent?: ActivityEntry[];
   sit_stand_threshold_mm?: number;
   /** The week rolled over, so daily_stats is a complete replacement. */
   replace_daily?: boolean;
+  /** The month rolled over, so weekly_stats is a complete replacement. */
+  replace_weekly?: boolean;
 }
 
 export interface ActivityUpdateResponse {
@@ -120,6 +133,17 @@ export function mergeActivityDelta(activity: ActivityData, delta: ActivityDelta)
     }
   }
 
+  let weeklyStats = activity.weekly_stats ?? [];
+  if (delta.weekly_stats) {
+    if (delta.replace_weekly) {
+      weeklyStats = delta.weekly_stats;
+    } else {
+      const byStart = new Map(weeklyStats.map((week) => [week.start, week]));
+      for (const week of delta.weekly_stats) byStart.set(week.start, week);
+      weeklyStats = [...byStart.values()].sort((a, b) => a.start.localeCompare(b.start));
+    }
+  }
+
   let hourly = activity.hourly_distribution;
   if (delta.hourly_distribution?.length) {
     const byHour = new Map(activity.hourly_distribution.map((item) => [item.hour, item]));
@@ -130,6 +154,7 @@ export function mergeActivityDelta(activity: ActivityData, delta: ActivityDelta)
   return {
     ...activity,
     daily_stats: dailyStats,
+    weekly_stats: weeklyStats,
     hourly_distribution: hourly,
     recent: delta.recent ?? activity.recent,
     sit_stand_threshold_mm:
