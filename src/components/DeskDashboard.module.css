@@ -605,22 +605,43 @@
 }
 
 .recentRow {
-  display: flex;
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  column-gap: 12px;
   width: 100%;
 }
 
-.recentMain {
+.recentLabel {
   display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
-.recentMain :global(.ant-tag) {
+.recentLabel :global(.ant-tag) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 68px;
+  padding-inline: 4px;
   margin-inline-end: 0;
   text-transform: capitalize;
+}
+
+.recentLabel :global(.ant-tag svg) {
+  display: block;
+  flex: none;
+}
+
+.recentTime {
+  justify-self: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.recentDate {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .shell :global(.ant-card) {

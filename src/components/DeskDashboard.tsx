@@ -30,7 +30,13 @@ import {
   SwapOutlined,
   TranslationOutlined,
 } from "@ant-design/icons";
-import { DailyActivityChart, HourlyDistributionChart, WeeklyActivityChart } from "./ActivityCharts";
+import {
+  DailyActivityChart,
+  HourlyDistributionChart,
+  SIT_COLOUR,
+  STAND_COLOUR,
+  WeeklyActivityChart,
+} from "./ActivityCharts";
 import PostureIcon, { type DeskPosture } from "./PostureIcon";
 import {
   displayToMm,
@@ -44,6 +50,12 @@ import { getTranslator, type Language } from "@/lib/i18n";
 import styles from "./DeskDashboard.module.css";
 
 const { Text } = Typography;
+
+/** Recent Activity tags use the same Sit/Stand colours as the chart legends. */
+function recentPositionStyle(position: "sit" | "stand") {
+  const colour = position === "sit" ? SIT_COLOUR : STAND_COLOUR;
+  return { color: colour, backgroundColor: `${colour}24` };
+}
 
 export default function DeskDashboard() {
   const [language, setLanguage] = useState<Language>("en");
@@ -682,13 +694,19 @@ export default function DeskDashboard() {
                         itemRender={(item) => (
                           <div className={styles.recentItem}>
                             <div className={styles.recentRow}>
-                              <span className={styles.recentMain}>
-                                <Tag color={item.position === "sit" ? "blue" : "green"}>
+                              <span className={styles.recentLabel}>
+                                <Tag style={recentPositionStyle(item.position)}>
+                                  <PostureIcon
+                                    posture={item.position === "sit" ? "sitting" : "standing"}
+                                    size={14}
+                                  />
                                   {item.position === "sit" ? t("charts.sit") : t("charts.stand")}
                                 </Tag>
-                                <Text>{item.time}</Text>
                               </span>
-                              <Text type="secondary">{item.date}</Text>
+                              <Text className={styles.recentTime}>{item.time}</Text>
+                              <Text type="secondary" className={styles.recentDate}>
+                                {item.date}
+                              </Text>
                             </div>
                           </div>
                         )}

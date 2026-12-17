@@ -16,8 +16,8 @@ import type { DailyStat, HourlyStat, WeeklyStat } from "@/lib/desk";
 import type { Language, MessageKey, Translator } from "@/lib/i18n";
 import styles from "./DeskDashboard.module.css";
 
-const SIT_COLOUR = "#60a5fa";
-const STAND_COLOUR = "#34d399";
+export const SIT_COLOUR = "#60a5fa";
+export const STAND_COLOUR = "#34d399";
 const GRID_COLOUR = "rgba(148, 163, 184, 0.12)";
 const AXIS_COLOUR = "#8fa3c0";
 
@@ -30,6 +30,7 @@ const tooltipStyle = {
 };
 
 const toMinutes = (ms: number) => Math.round(ms / 6_000) / 10;
+const toHours = (ms: number) => ms / 3_600_000;
 const WEEKDAY_KEYS: MessageKey[] = [
   "weekday.sun",
   "weekday.mon",
@@ -57,8 +58,8 @@ export function DailyActivityChart({ daily, t, className, extra }: DailyActivity
   const dailyData = daily.map((stat) => ({
     ...stat,
     label: weekdayLabel(stat.date, t),
-    sit_minutes: toMinutes(stat.sit_ms),
-    stand_minutes: toMinutes(stat.stand_ms),
+    sit_hours: toHours(stat.sit_ms),
+    stand_hours: toHours(stat.stand_ms),
   }));
 
   return (
@@ -83,18 +84,19 @@ export function DailyActivityChart({ daily, t, className, extra }: DailyActivity
               <YAxis
                 allowDecimals={false}
                 tick={{ fill: AXIS_COLOUR, fontSize: 11 }}
+                tickFormatter={(value) => `${value}${t("charts.hourUnit")}`}
                 axisLine={false}
                 tickLine={false}
               />
               <Tooltip
                 contentStyle={tooltipStyle}
                 cursor={{ fill: "rgba(148,163,184,0.08)" }}
-                formatter={(value) => `${Number(value).toFixed(1)} ${t("charts.minuteUnit")}`}
+                formatter={(value) => `${Number(value).toFixed(1)} ${t("charts.hourUnit")}`}
               />
               <Legend itemSorter={null} wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="stand_minutes" name={t("charts.stand")} stackId="a" fill={STAND_COLOUR} maxBarSize={44} />
+              <Bar dataKey="stand_hours" name={t("charts.stand")} stackId="a" fill={STAND_COLOUR} maxBarSize={44} />
               <Bar
-                dataKey="sit_minutes"
+                dataKey="sit_hours"
                 name={t("charts.sit")}
                 stackId="a"
                 fill={SIT_COLOUR}
@@ -199,8 +201,8 @@ export function WeeklyActivityChart({ weekly, t, language, className }: WeeklyAc
   const weeklyData = weekly.map((week) => ({
     ...week,
     label: weekRangeLabel(week),
-    sit_minutes: toMinutes(week.sit_ms),
-    stand_minutes: toMinutes(week.stand_ms),
+    sit_hours: toHours(week.sit_ms),
+    stand_hours: toHours(week.stand_ms),
   }));
 
   return (
@@ -225,18 +227,19 @@ export function WeeklyActivityChart({ weekly, t, language, className }: WeeklyAc
               <YAxis
                 allowDecimals={false}
                 tick={{ fill: AXIS_COLOUR, fontSize: 11 }}
+                tickFormatter={(value) => `${value}${t("charts.hourUnit")}`}
                 axisLine={false}
                 tickLine={false}
               />
               <Tooltip
                 contentStyle={tooltipStyle}
                 cursor={{ fill: "rgba(148,163,184,0.08)" }}
-                formatter={(value) => `${Number(value).toFixed(1)} ${t("charts.minuteUnit")}`}
+                formatter={(value) => `${Number(value).toFixed(1)} ${t("charts.hourUnit")}`}
               />
               <Legend itemSorter={null} wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="stand_minutes" name={t("charts.stand")} stackId="w" fill={STAND_COLOUR} maxBarSize={44} />
+              <Bar dataKey="stand_hours" name={t("charts.stand")} stackId="w" fill={STAND_COLOUR} maxBarSize={44} />
               <Bar
-                dataKey="sit_minutes"
+                dataKey="sit_hours"
                 name={t("charts.sit")}
                 stackId="w"
                 fill={SIT_COLOUR}
