@@ -15,7 +15,6 @@ import {
   InputNumber,
   Listy,
   Segmented,
-  Statistic,
   Switch,
   Tag,
   Typography,
@@ -30,7 +29,6 @@ import {
 import ActivityCharts from "./ActivityCharts";
 import {
   displayToMm,
-  formatDuration,
   formatDisplayNumber,
   limitsEnabled,
   type HoldDirection,
@@ -88,7 +86,6 @@ export default function DeskDashboard() {
         ? "Live from the desk controller"
         : "Connected - waiting for a height reading...";
 
-  const today = activity?.today ?? { sit_ms: 0, stand_ms: 0, transitions: 0 };
   const daily = activity?.daily_stats ?? [];
   const hourly = activity?.hourly_distribution ?? [];
   const recent = activity?.recent ?? [];
@@ -97,7 +94,6 @@ export default function DeskDashboard() {
   const maxPlaceholder = settings?.max_mm != null ? formatDisplayNumber(settings.max_mm, unit) : "--";
   const linePlaceholder =
     activity != null ? formatDisplayNumber(activity.sit_stand_threshold_mm, unit) : "--";
-  const lineText = activity != null ? formatDisplayNumber(activity.sit_stand_threshold_mm, unit) : "--";
 
   const settingsHint = connecting
     ? "Connecting to the desk - settings are locked until it is ready."
@@ -341,23 +337,6 @@ export default function DeskDashboard() {
               {heightNote}
             </Text>
           </Card>
-
-          <div className={styles.statsColumn}>
-            <div className={styles.statsGrid}>
-              <Card className={styles.statCard}>
-                <Statistic title="Sit today" value={formatDuration(today.sit_ms)} />
-              </Card>
-              <Card className={styles.statCard}>
-                <Statistic title="Stand today" value={formatDuration(today.stand_ms)} />
-              </Card>
-              <Card className={styles.statCard}>
-                <Statistic title="Transitions" value={today.transitions} />
-              </Card>
-            </div>
-            <Text type="secondary" className={styles.statsNote}>
-              Sit = time below {lineText} {unit}; Stand = time at or above. Inferred from desk height.
-            </Text>
-          </div>
         </section>
 
         <div className={styles.columns}>
@@ -513,7 +492,7 @@ export default function DeskDashboard() {
 
             <Card title="Recent activity" className={styles.activityCard}>
               {recent.length === 0 ? (
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No transitions recorded yet" />
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No activity recorded yet" />
               ) : (
                 <Listy
                   items={recent}

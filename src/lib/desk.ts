@@ -16,7 +16,6 @@ export interface DailyStat {
   date: string;
   sit_ms: number;
   stand_ms: number;
-  transitions: number;
 }
 
 export interface HourlyStat {
@@ -38,12 +37,6 @@ export interface ActivityData {
   daily_stats: DailyStat[];
   hourly_distribution: HourlyStat[];
   recent: ActivityEntry[];
-  today: {
-    date?: string;
-    sit_ms: number;
-    stand_ms: number;
-    transitions: number;
-  };
   /** Height below this line counts as sit; at or above counts as stand. */
   sit_stand_threshold_mm: number;
 }
@@ -125,16 +118,6 @@ export function formatDisplayNumber(mm: number, unit: DeskUnit): string {
 /** Convert a typed number in the current display unit back to millimetres. */
 export function displayToMm(value: number, unit: DeskUnit): number {
   return Math.round(unit === "in" ? value * 25.4 : value * 10);
-}
-
-/** Compact human-readable duration, e.g. "2h 05m", "12m" or "<1m". */
-export function formatDuration(ms: number): string {
-  if (ms <= 0) return "0m";
-  const totalMinutes = Math.floor(ms / 60_000);
-  if (totalMinutes < 1) return "<1m";
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  return hours > 0 ? `${hours}h ${String(minutes).padStart(2, "0")}m` : `${minutes}m`;
 }
 
 /** Both limits count as active when the desk reports flags 0x11. */

@@ -165,7 +165,7 @@ export async function getActivityData(now = Date.now()): Promise<ActivityData> {
   const ensureDay = (date: string): DailyStat => {
     let day = daily.get(date);
     if (!day) {
-      day = { date, sit_ms: 0, stand_ms: 0, transitions: 0 };
+      day = { date, sit_ms: 0, stand_ms: 0 };
       daily.set(date, day);
     }
     return day;
@@ -237,21 +237,17 @@ export async function getActivityData(now = Date.now()): Promise<ActivityData> {
         time: timeLabel(when),
         hour: when.getHours(),
       });
-      ensureDay(dateLabel(when)).transitions += 1;
     }
     previousPosition = position;
     previousTs = sample.ts;
   }
 
   const dailyStats = [...daily.values()].sort((a, b) => a.date.localeCompare(b.date));
-  const todayDate = dateLabel(new Date(now));
-  const today = daily.get(todayDate) ?? { date: todayDate, sit_ms: 0, stand_ms: 0, transitions: 0 };
 
   return {
     daily_stats: dailyStats,
     hourly_distribution: hourly,
     recent: recent.slice(-20).reverse(),
-    today,
     sit_stand_threshold_mm: thresholdMm,
   };
 }

@@ -67,9 +67,6 @@
 }
 
 .topGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.95fr);
-  gap: 16px;
   margin-bottom: 16px;
 }
 
@@ -118,52 +115,6 @@
   display: block;
   margin-top: 10px;
   font-size: 12px;
-}
-
-.statsColumn {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.statsGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  flex: 1;
-}
-
-.statsNote {
-  display: block;
-  padding: 0 2px;
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-
-.statCard {
-  display: flex;
-  align-items: center;
-}
-
-.statCard :global(.ant-card-body) {
-  padding: 16px 18px;
-  width: 100%;
-}
-
-.statCard :global(.ant-statistic-title) {
-  margin-bottom: 4px;
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--sd-muted);
-}
-
-.statCard :global(.ant-statistic-content) {
-  font-size: 32px;
-  font-weight: 700;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
 }
 
 .columns {
@@ -354,17 +305,12 @@
 }
 
 @media (max-width: 980px) {
-  .topGrid,
   .columns {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 640px) {
-  .statsGrid {
-    grid-template-columns: 1fr;
-  }
-
   .header {
     align-items: flex-start;
   }

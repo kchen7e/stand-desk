@@ -111,4 +111,3 @@ export const WEB_PRESET_SWAP: Record<string, string> = {
 
 export const ADDRESS_CACHE_FILE = ".desk_address";
 export const CONFIG_CACHE_FILE = ".desk_config";
-export const LOG_FILE = ".desk_log";

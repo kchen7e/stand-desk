@@ -41,7 +41,7 @@ try to own the same BLE desk connection.
 - Auto-connect when the page opens, with a retry every 10 seconds
 - Settings panel is disabled while connecting, waiting for a stable reading, or
   reading/saving settings
-- Time-based Sit today / Stand today totals, actual transitions, daily and hourly activity charts (minutes), recent transitions
+- Daily and hourly activity charts in minutes (hover a Daily activity bar for that day's Sit/Stand minutes) and a recent activity list
 - Hold-to-move guard: 150 ms direction ticks, stop at the configured height limit (3 cm safety margin for the desk's deceleration), stall/timeout safety stops and automatic stop on release, blur or hidden tab
 - No 3D desk preview and no Memory 3/4 controls
 
@@ -57,9 +57,10 @@ and the activity view is calculated in memory on each `/api/activity` request:
   change saves without moving the desk; if limits are also edited, the desk runs
   the usual travel sequence. Changing the line recalculates all history without
   rewriting samples.
-- **Sit today / Stand today** are the time spent on each side of the line.
-  **Transitions** counts changes between the two sides.
-- Daily charts show minutes per day and hourly charts minutes per hour.
+- The Daily activity chart shows minutes per day and the Hourly distribution chart
+  minutes per hour. Hover a Daily activity bar for that day's Sit and Stand
+  minutes.
+- Recent activity lists the latest recorded changes (the side the desk moved to).
 - Gaps longer than 75 s are ignored (the server was not watching), so a closed
   dashboard does not count as time at the last height.
 
@@ -71,7 +72,6 @@ All state lives in this project root (override the directory with
 - `.desk_address` — cached CoreBluetooth UUID (copied from the parent project)
 - `.desk_config` — detected desk variant (`JIECANG_0xFE60` on this desk)
 - `.desk_activity.db` — SQLite height samples and the Sit/stand line setting
-- `.desk_log` — legacy button-command log (kept, but no longer used for stats)
 
 The local `.desk_*` state files are in `.gitignore`.
 
@@ -86,7 +86,7 @@ The local `.desk_*` state files are in `.gitignore`.
 | `/api/move` | POST | `start` / `step` with `direction` (`up` \| `down`), or `stop` — hold-to-move and single-step |
 | `/api/settings` | GET | Current unit + limit state |
 | `/api/settings` | POST | `refresh`, `set_unit`, `save_limits`, `clear_limits` |
-| `/api/activity` | GET | Time-based today stats, daily/hourly distributions, transitions, current line |
+| `/api/activity` | GET | Daily/hourly time distributions (ms), recent side changes, current line |
 | `/api/activity` | POST | `{ "threshold_mm": 865 }` — set the Sit/stand line; returns recalculated activity |
 
 ## Scripts
