@@ -3,6 +3,12 @@
   padding: 26px clamp(10px, 2vw, 20px) 24px;
 }
 
+/* Electron's hiddenInset title bar places the traffic lights inside the content
+   area; reserve a top band for them (and the invisible drag region). */
+:global(html.electron-shell) .page {
+  padding-top: 50px;
+}
+
 .shell {
   max-width: 1340px;
   margin: 0 auto;
@@ -765,6 +771,21 @@
 }
 
 @media (min-width: 981px) and (max-width: 1199px) {
+  /* At the compact 4-column layout the height card can get as narrow as
+     ~200 px. Scale its title and big number with the card so the title is not
+     ellipsized and the unit stays inside the padded content box. */
+  .heightCard {
+    container-type: inline-size;
+  }
+
+  .heightCard .eyebrow {
+    font-size: clamp(14px, 7.2cqw, 16px);
+  }
+
+  .heightNumber:not(.heightNumberCompact) {
+    font-size: clamp(54px, 28cqw, 76px);
+  }
+
   .controlCard .flipHintLabel {
     display: none;
   }

@@ -35,3 +35,14 @@ body {
   min-height: 100vh;
   background: transparent;
 }
+
+/* Electron (hiddenInset title bar): keep the top band draggable. Native traffic
+   lights sit above this strip, so the red/yellow/green buttons remain clickable. */
+html.electron-shell body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 44px;
+  -webkit-app-region: drag;
+  z-index: 9999;
+}

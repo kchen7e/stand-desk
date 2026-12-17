@@ -31,6 +31,7 @@ That first regenerates `extension/icons/` (16, 32, 48 and 128 px) from
 `public/icons/icon-512.png`, so changing the PWA icon is enough. Use
 `pnpm sync:extension-icons` alone when you only want the icon refresh.
 
-`pnpm build:all` runs the Next.js build (which includes the PWA) and packages
-this extension together. The zip has `manifest.json` at its root; unzip it
+`pnpm build:all` builds the Electron desktop app (which also runs the Next.js
+build and produces the PWA assets) and packages this extension. The zip has
+`manifest.json` at its root; unzip it
 before choosing **Load unpacked**, or upload the zip to the Chrome Web Store.

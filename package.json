@@ -7,7 +7,10 @@
     "build": "next build",
     "sync:extension-icons": "node scripts/sync-extension-icons.mjs",
     "build:extension": "node scripts/sync-extension-icons.mjs && node scripts/package-extension.mjs",
-    "build:all": "pnpm build && pnpm build:extension",
+    "build:all": "pnpm build:desktop && pnpm build:extension",
+    "build:desktop": "pnpm build && node scripts/prepare-standalone.mjs && electron-builder --mac --arm64",
+    "electron:start": "node scripts/start-electron.mjs",
+    "electron:dev": "pnpm build && node scripts/prepare-standalone.mjs && node scripts/start-electron.mjs",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit"
@@ -26,9 +29,14 @@
     "@types/node": "^24.19.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "electron": "45.8.1",
+    "electron-builder": "26.18.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.2",
     "typescript": "^5"
   },
-  "packageManager": "pnpm@12.29.0"
+  "packageManager": "pnpm@12.29.0",
+  "main": "electron/main.cjs",
+  "description": "StandDesk \u2014 local standing-desk dashboard and Electron desktop app.",
+  "author": "Kevin <kchen7e@me.com>"
 }

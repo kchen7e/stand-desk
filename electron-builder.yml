@@ -1,0 +1,23 @@
+appId: com.standdesk.desktop
+productName: StandDesk Desktop
+directories:
+  output: release
+  buildResources: electron/build
+files:
+  - electron/**/*
+  - package.json
+beforeBuild: ./electron/hooks/before-build.cjs
+afterPack: ./electron/hooks/after-pack.cjs
+mac:
+  category: public.app-category.utilities
+  icon: electron/build/icon.icns
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  target:
+    - target: dir
+      arch:
+        - arm64
+  extendInfo:
+    NSBluetoothAlwaysUsageDescription: StandDesk uses Bluetooth to connect to your standing desk.
+    NSBluetoothPeripheralUsageDescription: StandDesk uses Bluetooth to connect to your standing desk.

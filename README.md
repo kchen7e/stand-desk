@@ -57,12 +57,42 @@ clicking away closes it, just like Bitwarden's toolbar popup. (Chrome caps
 action popups at 800×600, so this uses the narrower responsive layout.) It
 still requires the Next.js server. See [extension/README.md](extension/README.md).
 
+### Desktop app (Electron, macOS)
+
+For a self-contained desktop app, `pnpm build:desktop` bundles the backend and
+frontend into `release/mac-arm64/StandDesk Desktop.app`:
+
+- Electron starts the bundled Next standalone server on `127.0.0.1:3000`
+  (or on the next free port, or it reuses an already-running StandDesk server).
+- The dashboard opens in a **1020×820** window without browser chrome. On macOS
+  the title bar is hidden and the native traffic-light buttons sit inside the
+  content area; drag the top band to move the window.
+- Closing the window with the red button or **File → Close Window** (Cmd+W)
+  hides it to the tray; the backend and BLE connection keep running in the
+  background. The tray menu has **Open StandDesk**, **Launch at Login** (packaged
+  app only) and **Quit StandDesk**. Quit (or Cmd+Q) stops the backend.
+- Builds are **ad-hoc signed**, not notarised. The app is intended for this Mac
+  (drag it to Applications to install it); a Developer ID certificate and
+  notarisation would be needed to distribute it to other Macs.
+- The packaged app's writable data lives in
+  `~/Library/Application Support/StandDesk Desktop/data` — on first launch a
+  snapshot of the repo's `.desk_activity.db*` is copied there. `pnpm dev`,
+  `pnpm start` and unpackaged Electron dev (`pnpm electron:dev` /
+  `pnpm electron:start`) all use the project-root database (or `DESK_DATA_DIR`
+  when set).
+
+`pnpm electron:dev` builds the standalone app and opens the unpackaged Electron
+window for quick iteration. `pnpm electron:start` reopens that build without
+rebuilding (after `pnpm build` + `node scripts/prepare-standalone.mjs`).
+`pnpm build:all` now builds the Electron app, PWA assets and the browser
+extension together.
+
 Run `pnpm build:extension` to produce `dist/standdesk-extension-v<version>.zip`;
 it first regenerates the extension's 16/32/48/128 icons from
-`public/icons/icon-512.png` (the PWA icon is the source of truth).
-`pnpm build:all` runs the app build and packages the extension together. There
-is no separate PWA artifact: `pnpm build` generates the manifest route and the
-static service worker/icons are served directly from `public/`.
+`public/icons/icon-512.png` (the PWA icon is the source of truth). There is no
+separate PWA artifact: `pnpm build` (or `pnpm build:desktop`) generates the
+manifest route and the static service worker/icons are served directly from
+`public/`.
 
 ## Features
 
@@ -187,7 +217,11 @@ The browser opens one `GET /api/events` EventSource stream instead of polling
 
 ### Local state
 
-All state lives in the project root (override the directory with `DESK_DATA_DIR`):
+All state lives in the project root for `pnpm dev` / `pnpm start` and for
+unpackaged Electron dev (override the directory with `DESK_DATA_DIR`). The
+packaged Electron app instead keeps its copy under
+`~/Library/Application Support/StandDesk Desktop/data`, seeded from a snapshot
+of these files on first launch:
 
 - `.desk_activity.db` — the SQLite database: desk variants, known desk
   addresses, per-desk settings and height samples (`-wal` / `-shm` are
@@ -224,8 +258,11 @@ are unused. Database files are gitignored.
 | `pnpm build` | Production build, including the PWA manifest/icons/service worker |
 | `pnpm sync:extension-icons` | Regenerate `extension/icons/` from `public/icons/icon-512.png` |
 | `pnpm build:extension` | Sync the extension icons, then package `extension/` as `dist/standdesk-extension-v<version>.zip` |
-| `pnpm build:all` | Run `pnpm build` and `pnpm build:extension` |
-| `pnpm start` | Serve the production build |
+| `pnpm build:desktop` | Build the Next standalone server and package `release/mac-arm64/StandDesk Desktop.app` (ad-hoc signed) |
+| `pnpm electron:dev` | Build and launch the unpackaged Electron window from source |
+| `pnpm electron:start` | Reopen the last prepared standalone Electron build |
+| `pnpm build:all` | `pnpm build:desktop` + `pnpm build:extension` (desktop app, PWA assets and extension zip) |
+| `pnpm start` | Serve the production build for a browser |
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | `tsc --noEmit` |
 
@@ -234,6 +271,14 @@ are unused. Database files are gitignored.
 ```text
 docs/screenshot.png  the README screenshot
 extension/          unpacked Chromium toolbar popup (800×600)
+electron/
+  main.cjs            Electron main: Next server child, 1020×820 window, tray, quit
+  hooks/              electron-builder beforeBuild (skip root deps) + afterPack (server copy + ad-hoc sign)
+  build/icon.icns     macOS app icon
+electron-builder.yml  electron-builder packaging config (macOS arm64 .app)
+scripts/
+  prepare-standalone.mjs  Copy static/public + data seed into .next/standalone
+  start-electron.mjs      Launch Electron with ELECTRON_RUN_AS_NODE removed
 public/
   sw.js               PWA service worker (network-first shell cache)
   icons/              PWA and Apple touch icons
