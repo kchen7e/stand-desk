@@ -38,7 +38,10 @@ try to own the same BLE desk connection.
 - Stacked Up / Down arrow buttons: a single click sends one 150 ms direction tick (the smallest move unit), press and hold for continuous movement, and release to stop (no Stop button)
 - The web Sit/Stand preset buttons are gone - use the physical buttons on the desk
 - Desk settings: display units, a configurable Sit/stand height line, On/Off height limits, blank Min/Max inputs with the desk's current values as placeholders, and Save
-- Auto-connect when the page opens, with a retry every 10 seconds
+- Backend auto-connect on server startup when SQLite already has a known desk,
+  retrying every 10 s while disconnected. A fresh, unconfigured app stays idle
+  until someone presses “Connect now” / calls `/api/connect`; an explicit
+  `/api/disconnect` pauses auto-connect until the next explicit connect.
 - Settings panel is disabled while connecting, waiting for a stable reading, or
   reading/saving settings
 - Daily and hourly activity charts in minutes (hover a Daily activity bar for that day's Sit/Stand minutes) and a recent activity list
@@ -84,8 +87,8 @@ The browser opens one `GET /api/events` EventSource stream instead of polling
   changed (plus Recent activity when it changed). The browser merges the delta
   into its existing snapshot.
 - If the stream drops, the browser reconnects automatically and gets a fresh
-  snapshot. The 5 s stable-height settings read and auto-connect retries are
-  timer/event driven instead of polling loops.
+  snapshot. The 5 s stable-height settings read is timer/event driven; the page
+  does not run any connection-retry loop.
 
 ## Local desk state
 
@@ -100,14 +103,18 @@ Known desk variants and addresses now live in the `desk_config` and
 `desk_addresses` tables; the old `.desk_address` and `.desk_config` text caches
 are no longer used. The database files are in `.gitignore`.
 
+`src/instrumentation.ts` runs once when the Next server starts and calls
+`startAutoConnectOnStartup()`. It is skipped for the Edge runtime and during
+`next build`, so builds never open Bluetooth.
+
 ## HTTP API (App Router route handlers)
 
 | Route | Method | Purpose |
 | --- | --- | --- |
 | `/api/events` | GET | Server-Sent Events: initial snapshot, live status and 2.5 s activity deltas |
 | `/api/status` | GET | One-off status snapshot (the page uses `/api/events`) |
-| `/api/connect` | POST | Connect to the desk via noble |
-| `/api/disconnect` | POST | Disconnect |
+| `/api/connect` | POST | Explicit connect (scans when no desk is known; re-enables auto-connect) |
+| `/api/disconnect` | POST | Explicit disconnect (pauses auto-connect until the next connect) |
 | `/api/command` | POST | `{ "command": "stop" \| "wake" }` (legacy single-shot commands remain available) |
 | `/api/move` | POST | `start` / `step` with `direction` (`up` \| `down`), or `stop` — hold-to-move and single-step |
 | `/api/settings` | GET | Current unit + limit state |
@@ -134,13 +141,14 @@ src/
     layout.tsx        root layout, antd registry and theme provider
     page.tsx          renders the dashboard
     globals.css
+  instrumentation.ts  server-startup auto-connect hook
   components/
     DeskDashboard.tsx main dashboard UI
     ActivityCharts.tsx recharts activity charts
     Providers.tsx     antd dark theme
   lib/
     desk.ts           API types and unit helpers
-    use-desk.ts       EventSource client, auto-connect and actions hook
+    use-desk.ts       EventSource client and actions hook
     server/
       desk-events.ts  in-process status event bus for SSE subscribers
       protocol.ts     Jiecang framing, opcodes and desk variants

@@ -18,7 +18,6 @@ import {
   type SettingsResponse,
 } from "./desk";
 
-const AUTO_CONNECT_RETRY_MS = 10_000;
 const SETTINGS_STABLE_MS = 5_000;
 
 interface DeskSnapshot {
@@ -51,7 +50,6 @@ export function useDesk() {
     connecting: false,
     settingsBusy: false,
     settingsLoaded: false,
-    lastAttempt: 0,
     lastHeight: null as number | null,
     lastHeightChange: 0,
   });
@@ -102,12 +100,11 @@ export function useDesk() {
     if (ref.current.connected || ref.current.connecting || ref.current.settingsBusy) return;
     ref.current.connecting = true;
     setConnecting(true);
-    ref.current.lastAttempt = Date.now();
     try {
       const result = await postJson<ConnectResponse>("/api/connect");
-      if (!result.success) console.warn("Auto-connect did not succeed", result.error);
+      if (!result.success) console.warn("Connect did not succeed", result.error);
     } catch (error) {
-      console.error("Auto-connect request failed", error);
+      console.error("Connect request failed", error);
     } finally {
       ref.current.connecting = false;
       setConnecting(false);
@@ -138,17 +135,6 @@ export function useDesk() {
     }, delay);
     return () => window.clearTimeout(timer);
   }, [status, settingsLoaded, settingsBusy, settingsRequest]);
-
-  /** Retry the initial connection while disconnected, at most every 10 s. */
-  useEffect(() => {
-    if (status === null || status.connected || connecting) return;
-    const delay =
-      ref.current.lastAttempt === 0
-        ? 0
-        : Math.max(0, AUTO_CONNECT_RETRY_MS - (Date.now() - ref.current.lastAttempt));
-    const timer = window.setTimeout(() => void autoConnect(), delay);
-    return () => window.clearTimeout(timer);
-  }, [status, connecting, settingsBusy, autoConnect]);
 
   /** One EventSource for all live updates: snapshot, status and activity deltas. */
   useEffect(() => {

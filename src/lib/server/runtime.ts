@@ -28,6 +28,7 @@ const HOLD_TICK_MS = 150;
 const HOLD_LIMIT_MARGIN_MM = 30;
 const HOLD_MAX_MS = 45_000;
 const HOLD_STALL_MS = 4_000;
+const AUTO_CONNECT_RETRY_MS = 10_000;
 
 function u16be(value: number): Buffer {
   const buf = Buffer.alloc(2);
@@ -59,6 +60,9 @@ export class DeskRuntime {
   private holdStartedAt = 0;
   holdStopReason: string | null = null;
   private activityTimer: ReturnType<typeof setInterval> | null = null;
+  private autoConnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private autoConnectEnabled = false;
+  private autoConnectStarted = false;
 
   /** Notification listener (stable arrow so it can be removed on disconnect). */
   private readonly onNotification = (data: Buffer) => {
@@ -74,10 +78,61 @@ export class DeskRuntime {
     this.outputChar = null;
     console.log("Disconnected from desk");
     emitDeskStatus(this.statusPayload());
+    this.scheduleAutoConnect();
   };
 
   public isConnected(): boolean {
     return this.connected && this.peripheral !== null;
+  }
+
+  /**
+   * Called once by Next instrumentation at server startup. Only a desk already
+   * known to SQLite is auto-connected; a fresh install waits for an explicit
+   * /api/connect request.
+   */
+  public startAutoConnectOnStartup(): void {
+    if (this.autoConnectStarted) return;
+    this.autoConnectStarted = true;
+    const known = getKnownDeskIdentities();
+    if (known.length === 0) {
+      console.log("No desk configured in SQLite; auto-connect is idle until an explicit connect.");
+      return;
+    }
+    this.autoConnectEnabled = true;
+    console.log(`Auto-connecting to known desk ${known[0].variant} (${known[0].address})`);
+    void this.runAutoConnect();
+  }
+
+  private clearAutoConnectTimer(): void {
+    if (this.autoConnectTimer) {
+      clearTimeout(this.autoConnectTimer);
+      this.autoConnectTimer = null;
+    }
+  }
+
+  private scheduleAutoConnect(delay = AUTO_CONNECT_RETRY_MS): void {
+    if (!this.autoConnectEnabled || this.autoConnectTimer) return;
+    this.autoConnectTimer = setTimeout(() => {
+      this.autoConnectTimer = null;
+      void this.runAutoConnect();
+    }, delay);
+    this.autoConnectTimer.unref?.();
+  }
+
+  private async runAutoConnect(): Promise<void> {
+    this.clearAutoConnectTimer();
+    if (!this.autoConnectEnabled || this.isConnected()) return;
+    try {
+      await this.connect();
+    } catch (error) {
+      console.warn(
+        "Auto-connect failed:",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+    if (this.autoConnectEnabled && !this.isConnected()) {
+      this.scheduleAutoConnect();
+    }
   }
 
   private recordHeightSample(heartbeat = false): void {
@@ -205,6 +260,8 @@ export class DeskRuntime {
       await output.subscribeAsync();
       this.connected = true;
       registerDeskConnection(variant.name, peripheral.id);
+      this.autoConnectEnabled = true;
+      this.clearAutoConnectTimer();
       this.startActivityHeartbeat();
 
       console.log(`Connected to desk at ${peripheral.id} (${variant.name})`);
@@ -228,6 +285,10 @@ export class DeskRuntime {
   }
 
   public async disconnect(): Promise<void> {
+    // An explicit disconnect stops automatic reconnection until the next
+    // explicit /api/connect (which re-enables it).
+    this.autoConnectEnabled = false;
+    this.clearAutoConnectTimer();
     if (this.holdDirection !== null) await this.stopHold();
     this.stopActivityHeartbeat();
     const peripheral = this.peripheral;
