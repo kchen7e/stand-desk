@@ -103,9 +103,10 @@ static service worker/icons are served directly from `public/`.
   clipped to the month (for example `1–6`, `7–13`, `14–20`). All weeks of the
   month are shown; future weeks are zero. The card title shows the current
   month (e.g. `December 2026`) and updates on the live month rollover.
-- **Hourly Distribution** — minutes per hour across recorded days. It flips to
-  **Recent Activity**, the latest recorded posture changes (up to 20), via
-  **Recent Activity ⇄**; **Hourly Distribution ⇄** flips back.
+- **Hourly Distribution** — minutes per hour for **today only**, starting fresh
+  at local midnight. It flips to **Recent Activity**, the latest recorded
+  posture changes (up to 20), via **Recent Activity ⇄**; **Hourly Distribution
+  ⇄** flips back.
 - Daily and Weekly charts use stacked Stand (green) and Sit (blue) hours with
   hour-suffixed y-axis ticks; Hourly Distribution and its tooltips remain in
   minutes. Tooltips on hover follow the chart's unit.

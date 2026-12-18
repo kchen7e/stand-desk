@@ -453,6 +453,8 @@ export async function getActivityData(now = Date.now()): Promise<ActivityData> {
 
   const daily = new Map<string, DailyStat>();
   const hourly = blankHourly();
+  // The hourly chart is for the current local day only; it starts fresh at midnight.
+  const todayLabel = dateLabel(new Date(now));
 
   const ensureDay = (date: string): DailyStat => {
     let day = daily.get(date);
@@ -475,14 +477,20 @@ export async function getActivityData(now = Date.now()): Promise<ActivityData> {
       const segmentMs = segmentEnd - cursor;
       if (segmentMs <= 0) break;
 
-      const day = ensureDay(dateLabel(date));
-      const hour = date.getHours();
+      const dayLabel = dateLabel(date);
+      const day = ensureDay(dayLabel);
       if (position === "sit") {
         day.sit_ms += segmentMs;
-        hourly[hour].sit_ms += segmentMs;
       } else {
         day.stand_ms += segmentMs;
-        hourly[hour].stand_ms += segmentMs;
+      }
+      if (dayLabel === todayLabel) {
+        const hour = date.getHours();
+        if (position === "sit") {
+          hourly[hour].sit_ms += segmentMs;
+        } else {
+          hourly[hour].stand_ms += segmentMs;
+        }
       }
       cursor = segmentEnd;
     }
