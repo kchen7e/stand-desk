@@ -29,6 +29,21 @@ const HOLD_LIMIT_MARGIN_MM = 30;
 const HOLD_MAX_MS = 45_000;
 const HOLD_STALL_MS = 4_000;
 const AUTO_CONNECT_RETRY_MS = 10_000;
+// noble's macOS binding ignores ConnectOptions.timeout, so guard the promise
+// ourselves; otherwise a connect attempt that never calls back leaves
+// connectingPromise (and therefore auto-reconnect) stuck forever.
+const CONNECT_TIMEOUT_MS = 20_000;
+const CONNECT_WATCHDOG_MS = CONNECT_TIMEOUT_MS + 5_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
 
 function u16be(value: number): Buffer {
   const buf = Buffer.alloc(2);
@@ -42,6 +57,22 @@ export class DeskRuntime {
   private inputChar: Characteristic | null = null;
   private outputChar: Characteristic | null = null;
   private connectingPromise: Promise<void> | null = null;
+  private needsScanBeforeConnect = false;
+  private bluetoothWasPoweredOn = false;
+
+  constructor() {
+    noble.on("stateChange", (state) => {
+      if (state === "poweredOn") {
+        this.bluetoothWasPoweredOn = true;
+        // A radio reset (e.g. waking from sleep) clears noble's JS peripheral
+        // map. Let any pending auto-connect retry resume now that it is back.
+        this.scheduleAutoConnect(1_000);
+      } else {
+        if (this.bluetoothWasPoweredOn) this.needsScanBeforeConnect = true;
+        this.bluetoothWasPoweredOn = false;
+      }
+    });
+  }
 
   // State exposed through /api/status and /api/settings
   connected = false;
@@ -186,8 +217,8 @@ export class DeskRuntime {
         done = true;
         clearTimeout(timer);
         noble.removeListener("discover", onDiscover);
-        noble
-          .stopScanningAsync()
+        // A stale stopScanning callback must not hold the reconnect retry.
+        void withTimeout(noble.stopScanningAsync(), 2_000, "Timed out stopping desk scan.")
           .catch(() => undefined)
           .finally(() => resolve(peripheral));
       };
@@ -210,20 +241,52 @@ export class DeskRuntime {
   private async resolvePeripheral(): Promise<Peripheral> {
     await noble.waitForPoweredOnAsync();
 
-    // Try every known address for this desk setup, most recently connected first.
-    for (const desk of getKnownDeskIdentities()) {
-      try {
-        return await noble.connectAsync(nobleIdFromAddress(desk.address), { timeout: 20_000 });
-      } catch (error) {
-        console.warn(`Known desk address ${desk.address} did not connect; trying the next option:`, error);
+    // On macOS, `desk.address` is already the CoreBluetooth peripheral UUID.
+    // After sleep/Bluetooth reset, noble clears its JS peripheral map while the
+    // native "discovered" set can still contain the old UUID. A direct
+    // connectAsync(uuid) then connects but never resolves, because noble emits
+    // connect:<uuid> only for a peripheral that is back in its JS map. Scan
+    // first in that state: a scan clears the native set and repopulates the map.
+    if (!this.needsScanBeforeConnect) {
+      // Try every known address for this desk setup, most recently connected first.
+      for (const desk of getKnownDeskIdentities()) {
+        try {
+          return await withTimeout(
+            noble.connectAsync(nobleIdFromAddress(desk.address), { timeout: CONNECT_TIMEOUT_MS }),
+            CONNECT_WATCHDOG_MS,
+            `Timed out connecting to known desk ${desk.address}.`,
+          );
+        } catch (error) {
+          console.warn(`Known desk address ${desk.address} did not connect; trying the next option:`, error);
+        }
       }
+    } else {
+      console.log("Bluetooth radio reset — scanning for the known desk before reconnecting.");
+      // A sleep/wake can leave the native CoreBluetooth link open even though
+      // noble has cleared its JS peripheral map. A scan cannot discover an
+      // already-connected peripheral, so cancel the orphaned native link first;
+      // the desk then advertises again and the scan below rebuilds noble's map.
+      for (const desk of getKnownDeskIdentities()) {
+        try {
+          noble.cancelConnect(nobleIdFromAddress(desk.address));
+        } catch (error) {
+          console.warn(`Could not cancel stale desk link ${desk.address}:`, error);
+        }
+      }
+      await delay(750);
     }
 
     const found = await this.scanForDesk(10_000);
     if (!found) {
       throw new Error("Desk not found. Make sure it is powered on and press a button on the desk to wake it.");
     }
-    return noble.connectAsync(found.id, { timeout: 20_000 });
+    const connected = await withTimeout(
+      noble.connectAsync(found.id, { timeout: CONNECT_TIMEOUT_MS }),
+      CONNECT_WATCHDOG_MS,
+      `Timed out connecting to discovered desk ${found.id}.`,
+    );
+    this.needsScanBeforeConnect = false;
+    return connected;
   }
 
   private async doConnect(): Promise<void> {
@@ -231,7 +294,11 @@ export class DeskRuntime {
     try {
       peripheral = await this.resolvePeripheral();
 
-      const { services, characteristics } = await peripheral.discoverAllServicesAndCharacteristicsAsync();
+      const { services, characteristics } = await withTimeout(
+        peripheral.discoverAllServicesAndCharacteristicsAsync(),
+        20_000,
+        "Timed out discovering desk services.",
+      );
 
       let variant: DeskVariant | null = null;
       for (const service of services) {
@@ -257,8 +324,10 @@ export class DeskRuntime {
 
       output.on("data", this.onNotification);
       peripheral.on("disconnect", this.onPeripheralDisconnect);
-      await output.subscribeAsync();
+      await withTimeout(output.subscribeAsync(), 10_000, "Timed out subscribing to desk notifications.");
       this.connected = true;
+      this.needsScanBeforeConnect = false;
+      this.bluetoothWasPoweredOn = true;
       registerDeskConnection(variant.name, peripheral.id);
       this.autoConnectEnabled = true;
       this.clearAutoConnectTimer();
@@ -270,7 +339,11 @@ export class DeskRuntime {
       this.stopActivityHeartbeat();
       if (peripheral) {
         try {
-          await peripheral.disconnectAsync();
+          await withTimeout(
+            peripheral.disconnectAsync(),
+            5_000,
+            "Timed out cleaning up the failed desk connection.",
+          );
         } catch {
           // ignore cleanup errors
         }
