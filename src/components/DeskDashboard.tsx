@@ -33,9 +33,11 @@ import {
 import {
   DailyActivityChart,
   HourlyDistributionChart,
+  MonthlyActivityChart,
   SIT_COLOUR,
   STAND_COLOUR,
   WeeklyActivityChart,
+  YearlyActivityChart,
 } from "./ActivityCharts";
 import PostureIcon, { type DeskPosture } from "./PostureIcon";
 import {
@@ -86,7 +88,9 @@ export default function DeskDashboard() {
   const [minInput, setMinInput] = useState<number | null>(null);
   const [maxInput, setMaxInput] = useState<number | null>(null);
   const [lineInput, setLineInput] = useState<number | null>(null);
-  const [hourlyFlipped, setDailyFlipped] = useState(false);
+  const [hourlyFlipped, setHourlyFlipped] = useState(false);
+  const [dailyFlipped, setDailyFlipped] = useState(false);
+  const [monthlyFlipped, setMonthlyFlipped] = useState(false);
   const [settingsFlipped, setSettingsFlipped] = useState(false);
 
   useEffect(() => {
@@ -129,6 +133,8 @@ export default function DeskDashboard() {
 
   const daily = activity?.daily_stats ?? [];
   const weekly = activity?.weekly_stats ?? [];
+  const monthly = activity?.monthly_stats ?? [];
+  const yearly = activity?.yearly_stats ?? [];
   const hourly = activity?.hourly_distribution ?? [];
   const recent = activity?.recent ?? [];
 
@@ -632,7 +638,7 @@ export default function DeskDashboard() {
               <div
                 className={`${styles.flipFace} ${styles.flipFront}`}
                 aria-hidden={hourlyFlipped}
-                onClick={() => setDailyFlipped(true)}
+                onClick={() => setHourlyFlipped(true)}
               >
                 <HourlyDistributionChart
                   hourly={hourly}
@@ -647,7 +653,7 @@ export default function DeskDashboard() {
                       tabIndex={hourlyFlipped ? -1 : 0}
                       onClick={(event) => {
                         event.stopPropagation();
-                        setDailyFlipped(true);
+                        setHourlyFlipped(true);
                       }}
                     >
                       <span className={styles.flipHintLabel}>{t("charts.recentActivity")}</span> <SwapOutlined />
@@ -659,7 +665,7 @@ export default function DeskDashboard() {
               <div
                 className={`${styles.flipFace} ${styles.flipBack}`}
                 aria-hidden={!hourlyFlipped}
-                onClick={() => setDailyFlipped(false)}
+                onClick={() => setHourlyFlipped(false)}
               >
                 <Card
                   title={t("charts.recentActivity")}
@@ -673,7 +679,7 @@ export default function DeskDashboard() {
                       tabIndex={hourlyFlipped ? 0 : -1}
                       onClick={(event) => {
                         event.stopPropagation();
-                        setDailyFlipped(false);
+                        setHourlyFlipped(false);
                       }}
                     >
                       <span className={styles.flipHintLabel}>{t("charts.hourlyDistribution")}</span> <SwapOutlined />
@@ -720,8 +726,123 @@ export default function DeskDashboard() {
         </section>
 
         <div className={styles.activityRow}>
-          <DailyActivityChart daily={daily} t={t} />
-          <WeeklyActivityChart weekly={weekly} t={t} language={language} />
+          <div className={`${styles.activityFlip} ${dailyFlipped ? styles.flipped : ""}`}>
+            <div className={styles.flipInner}>
+              <div
+                className={`${styles.flipFace} ${styles.flipFront}`}
+                aria-hidden={dailyFlipped}
+                onClick={() => setDailyFlipped(true)}
+              >
+                <DailyActivityChart
+                  daily={daily}
+                  t={t}
+                  extra={
+                    <button
+                      type="button"
+                      className={styles.flipHint}
+                      aria-label={t("charts.showWeekly")}
+                      title={t("charts.showWeekly")}
+                      tabIndex={dailyFlipped ? -1 : 0}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setDailyFlipped(true);
+                      }}
+                    >
+                      <span className={styles.flipHintLabel}>{t("charts.weeklyActivity")}</span>{" "}
+                      <SwapOutlined />
+                    </button>
+                  }
+                />
+              </div>
+
+              <div
+                className={`${styles.flipFace} ${styles.flipBack}`}
+                aria-hidden={!dailyFlipped}
+                onClick={() => setDailyFlipped(false)}
+              >
+                <WeeklyActivityChart
+                  weekly={weekly}
+                  t={t}
+                  language={language}
+                  extra={
+                    <button
+                      type="button"
+                      className={styles.flipHint}
+                      aria-label={t("charts.showDaily")}
+                      title={t("charts.showDaily")}
+                      tabIndex={dailyFlipped ? 0 : -1}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setDailyFlipped(false);
+                      }}
+                    >
+                      <span className={styles.flipHintLabel}>{t("charts.dailyTitle")}</span>{" "}
+                      <SwapOutlined />
+                    </button>
+                  }
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className={`${styles.activityFlip} ${monthlyFlipped ? styles.flipped : ""}`}>
+            <div className={styles.flipInner}>
+              <div
+                className={`${styles.flipFace} ${styles.flipFront}`}
+                aria-hidden={monthlyFlipped}
+                onClick={() => setMonthlyFlipped(true)}
+              >
+                <MonthlyActivityChart
+                  monthly={monthly}
+                  t={t}
+                  language={language}
+                  extra={
+                    <button
+                      type="button"
+                      className={styles.flipHint}
+                      aria-label={t("charts.showYearly")}
+                      title={t("charts.showYearly")}
+                      tabIndex={monthlyFlipped ? -1 : 0}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setMonthlyFlipped(true);
+                      }}
+                    >
+                      <span className={styles.flipHintLabel}>{t("charts.yearlyActivity")}</span>{" "}
+                      <SwapOutlined />
+                    </button>
+                  }
+                />
+              </div>
+
+              <div
+                className={`${styles.flipFace} ${styles.flipBack}`}
+                aria-hidden={!monthlyFlipped}
+                onClick={() => setMonthlyFlipped(false)}
+              >
+                <YearlyActivityChart
+                  yearly={yearly}
+                  t={t}
+                  extra={
+                    <button
+                      type="button"
+                      className={styles.flipHint}
+                      aria-label={t("charts.showMonthly")}
+                      title={t("charts.showMonthly")}
+                      tabIndex={monthlyFlipped ? 0 : -1}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setMonthlyFlipped(false);
+                      }}
+                    >
+                      <span className={styles.flipHintLabel}>{t("charts.monthlyActivity")}</span>{" "}
+                      <SwapOutlined />
+                    </button>
+                  }
+                />
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

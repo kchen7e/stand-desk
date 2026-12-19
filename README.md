@@ -98,18 +98,29 @@ static service worker/icons are served directly from `public/`.
 ### Activity
 
 - **Daily Activity** — the current week, Monday to Sunday, in stacked Sit/Stand
-  hours. All seven days are shown, zero-filled when there is no data.
+  hours. All seven days are shown, zero-filled when there is no data. It flips
+  to **Weekly Activity** via **Weekly Activity ⇄**; **Daily Activity ⇄** flips
+  back.
 - **Weekly Activity** — the current month, grouped into Monday–Sunday weeks
   clipped to the month (for example `1–6`, `7–13`, `14–20`). All weeks of the
   month are shown; future weeks are zero. The card title shows the current
   month (e.g. `December 2026`) and updates on the live month rollover.
+- **Monthly Activity** — the current calendar year, January to December, in
+  stacked Sit/Stand hours. All 12 months are shown, zero-filled when there is
+  no data. It flips to **Yearly Activity** via **Yearly Activity ⇄**; **Monthly
+  Activity ⇄** flips back.
+- **Yearly Activity** — one bar per year, starting at the first recorded year.
+  If that history is shorter than 5 years, the axis extends forward to a
+  minimum of 5 years; histories older than 50 years show the most recent 50
+  years ending with the current year. Missing years are zero-filled.
 - **Hourly Distribution** — minutes per hour for **today only**, starting fresh
   at local midnight. It flips to **Recent Activity**, the latest recorded
   posture changes (up to 20), via **Recent Activity ⇄**; **Hourly Distribution
   ⇄** flips back.
-- Daily and Weekly charts use stacked Stand (green) and Sit (blue) hours with
-  hour-suffixed y-axis ticks; Hourly Distribution and its tooltips remain in
-  minutes. Tooltips on hover follow the chart's unit.
+- Daily, Weekly, Monthly and Yearly charts use stacked Stand (green) and Sit
+  (blue) hours with hour-suffixed y-axis ticks. Hourly Distribution uses
+  minute-suffixed y-axis ticks and minute tooltips. Tooltips on hover follow
+  the chart's unit.
 
 ## How it works
 

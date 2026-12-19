@@ -1,7 +1,16 @@
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import type { ActivityData, ActivityDelta, ActivityEntry, DailyStat, HourlyStat, WeeklyStat } from "@/lib/desk";
+import type {
+  ActivityData,
+  ActivityDelta,
+  ActivityEntry,
+  DailyStat,
+  HourlyStat,
+  MonthlyStat,
+  WeeklyStat,
+  YearlyStat,
+} from "@/lib/desk";
 import { normalizeAddress } from "./protocol";
 
 export const ACTIVITY_DB_FILE = ".desk_activity.db";
@@ -392,6 +401,63 @@ function buildMonthWeekStats(daily: Map<string, DailyStat>, now: number): Weekly
   return weeks;
 }
 
+/** January–December of the current local year, zero-filled for months without data. */
+function buildMonthlyStats(daily: Map<string, DailyStat>, now: number): MonthlyStat[] {
+  const year = new Date(now).getFullYear();
+  const months: MonthlyStat[] = Array.from({ length: 12 }, (_, index) => ({
+    month: `${year}-${pad(index + 1)}`,
+    sit_ms: 0,
+    stand_ms: 0,
+  }));
+
+  for (const [date, day] of daily) {
+    if (!date.startsWith(`${year}-`)) continue;
+    const month = months[Number(date.slice(5, 7)) - 1];
+    if (!month) continue;
+    month.sit_ms += day.sit_ms;
+    month.stand_ms += day.stand_ms;
+  }
+
+  return months;
+}
+
+const MIN_YEARLY_RANGE = 5;
+const MAX_YEARLY_RANGE = 50;
+
+/**
+ * Start at the first recorded year. If that leaves fewer than five years,
+ * extend forward to five years; if the history spans more than fifty years,
+ * show the most recent fifty ending at the current local year.
+ */
+function buildYearlyStats(daily: Map<string, DailyStat>, now: number): YearlyStat[] {
+  const currentYear = new Date(now).getFullYear();
+  let earliestYear = currentYear;
+  for (const date of daily.keys()) {
+    const year = Number(date.slice(0, 4));
+    if (Number.isFinite(year) && year < earliestYear) earliestYear = year;
+  }
+
+  const firstYear = Math.max(earliestYear, currentYear - MAX_YEARLY_RANGE + 1);
+  const lastYear = Math.max(currentYear, earliestYear + MIN_YEARLY_RANGE - 1);
+  const totals = new Map<number, YearlyStat>();
+  for (const [date, day] of daily) {
+    const year = Number(date.slice(0, 4));
+    if (year < firstYear || year > lastYear) continue;
+    let stat = totals.get(year);
+    if (!stat) {
+      stat = { year, sit_ms: 0, stand_ms: 0 };
+      totals.set(year, stat);
+    }
+    stat.sit_ms += day.sit_ms;
+    stat.stand_ms += day.stand_ms;
+  }
+
+  return Array.from({ length: lastYear - firstYear + 1 }, (_, index) => {
+    const year = firstYear + index;
+    return totals.get(year) ?? { year, sit_ms: 0, stand_ms: 0 };
+  });
+}
+
 /**
  * Keep the full activity history in memory after the first read. Every later
  * call reads only rows inserted after the last seen id, then reuses the cache.
@@ -543,10 +609,14 @@ export async function getActivityData(now = Date.now()): Promise<ActivityData> {
 
   const dailyStats = buildWeekStats(daily, now);
   const weeklyStats = buildMonthWeekStats(daily, now);
+  const monthlyStats = buildMonthlyStats(daily, now);
+  const yearlyStats = buildYearlyStats(daily, now);
 
   return {
     daily_stats: dailyStats,
     weekly_stats: weeklyStats,
+    monthly_stats: monthlyStats,
+    yearly_stats: yearlyStats,
     hourly_distribution: hourly,
     recent: recent.slice(-20).reverse(),
     sit_stand_threshold_mm: thresholdMm,
@@ -588,6 +658,38 @@ export function diffActivity(previous: ActivityData, next: ActivityData): Activi
       return week.sit_ms !== before.sit_ms || week.stand_ms !== before.stand_ms;
     });
     if (changedWeeks.length > 0) delta.weekly_stats = changedWeeks;
+  }
+
+  const previousMonths = previous.monthly_stats ?? [];
+  const nextMonths = next.monthly_stats ?? [];
+  const sameMonths =
+    previousMonths.length === nextMonths.length &&
+    previousMonths.every((month, index) => month.month === nextMonths[index]?.month);
+  if (!sameMonths) {
+    delta.monthly_stats = nextMonths;
+    delta.replace_monthly = true;
+  } else {
+    const changedMonths = nextMonths.filter((month, index) => {
+      const before = previousMonths[index];
+      return month.sit_ms !== before.sit_ms || month.stand_ms !== before.stand_ms;
+    });
+    if (changedMonths.length > 0) delta.monthly_stats = changedMonths;
+  }
+
+  const previousYears = previous.yearly_stats ?? [];
+  const nextYears = next.yearly_stats ?? [];
+  const sameYears =
+    previousYears.length === nextYears.length &&
+    previousYears.every((year, index) => year.year === nextYears[index]?.year);
+  if (!sameYears) {
+    delta.yearly_stats = nextYears;
+    delta.replace_yearly = true;
+  } else {
+    const changedYears = nextYears.filter((year, index) => {
+      const before = previousYears[index];
+      return year.sit_ms !== before.sit_ms || year.stand_ms !== before.stand_ms;
+    });
+    if (changedYears.length > 0) delta.yearly_stats = changedYears;
   }
 
   const previousHours = new Map(previous.hourly_distribution.map((item) => [item.hour, item]));

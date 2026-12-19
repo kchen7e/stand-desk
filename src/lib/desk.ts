@@ -34,6 +34,19 @@ export interface WeeklyStat {
   stand_ms: number;
 }
 
+export interface MonthlyStat {
+  /** Month key (YYYY-MM) for a month in the current local year. */
+  month: string;
+  sit_ms: number;
+  stand_ms: number;
+}
+
+export interface YearlyStat {
+  year: number;
+  sit_ms: number;
+  stand_ms: number;
+}
+
 export interface ActivityEntry {
   timestamp: string;
   position: "sit" | "stand";
@@ -45,6 +58,8 @@ export interface ActivityEntry {
 export interface ActivityData {
   daily_stats: DailyStat[];
   weekly_stats: WeeklyStat[];
+  monthly_stats: MonthlyStat[];
+  yearly_stats: YearlyStat[];
   hourly_distribution: HourlyStat[];
   recent: ActivityEntry[];
   /** Height below this line counts as sit; at or above counts as stand. */
@@ -55,6 +70,8 @@ export interface ActivityData {
 export interface ActivityDelta {
   daily_stats?: DailyStat[];
   weekly_stats?: WeeklyStat[];
+  monthly_stats?: MonthlyStat[];
+  yearly_stats?: YearlyStat[];
   hourly_distribution?: HourlyStat[];
   recent?: ActivityEntry[];
   sit_stand_threshold_mm?: number;
@@ -62,6 +79,10 @@ export interface ActivityDelta {
   replace_daily?: boolean;
   /** The month rolled over, so weekly_stats is a complete replacement. */
   replace_weekly?: boolean;
+  /** The year rolled over, so monthly_stats is a complete replacement. */
+  replace_monthly?: boolean;
+  /** The displayed year range changed, so yearly_stats is a complete replacement. */
+  replace_yearly?: boolean;
 }
 
 export interface ActivityUpdateResponse {
@@ -151,10 +172,34 @@ export function mergeActivityDelta(activity: ActivityData, delta: ActivityDelta)
     hourly = [...byHour.values()].sort((a, b) => a.hour - b.hour);
   }
 
+  let monthlyStats = activity.monthly_stats ?? [];
+  if (delta.monthly_stats) {
+    if (delta.replace_monthly) {
+      monthlyStats = delta.monthly_stats;
+    } else {
+      const byMonth = new Map(monthlyStats.map((month) => [month.month, month]));
+      for (const month of delta.monthly_stats) byMonth.set(month.month, month);
+      monthlyStats = [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
+    }
+  }
+
+  let yearlyStats = activity.yearly_stats ?? [];
+  if (delta.yearly_stats) {
+    if (delta.replace_yearly) {
+      yearlyStats = delta.yearly_stats;
+    } else {
+      const byYear = new Map(yearlyStats.map((year) => [year.year, year]));
+      for (const year of delta.yearly_stats) byYear.set(year.year, year);
+      yearlyStats = [...byYear.values()].sort((a, b) => a.year - b.year);
+    }
+  }
+
   return {
     ...activity,
     daily_stats: dailyStats,
     weekly_stats: weeklyStats,
+    monthly_stats: monthlyStats,
+    yearly_stats: yearlyStats,
     hourly_distribution: hourly,
     recent: delta.recent ?? activity.recent,
     sit_stand_threshold_mm:
