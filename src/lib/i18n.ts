@@ -75,7 +75,7 @@ const en = {
   "settings.displayUnits": "Display Units",
   "settings.sitStandLine": "Sit / Stand Line",
   "settings.lineHint":
-    "Heights below the line count as Sit; heights at or above count as Stand. Saving this line recalculates all activity.",
+    "Heights below the line count as Sit; heights at or above count as Stand. Leaving this field saves the line and recalculates all activity.",
   "settings.showSettings": "Show Desk Settings",
   "settings.showControls": "Show Desk Controls",
   "settings.lineHintAria": "About the Sit / Stand Line",
@@ -85,11 +85,12 @@ const en = {
   "settings.on": "On",
   "settings.off": "Off",
   "settings.save": "Save",
+  "settings.saveLimits": "Save limits",
   "settings.sitStandLineAria": "Sit / Stand Line",
   "settings.minAria": "Minimum Height",
   "settings.maxAria": "Maximum Height",
   "settings.hintBothLimits": "Height limits are active.",
-  "settings.hintSetLimits": "Set a minimum and maximum to enable height limits.",
+  "settings.hintSetLimits": "Turn on Height Limits to edit and save the minimum and maximum.",
   "settings.hintConnecting":
     "Connecting to the desk — settings are locked until it is ready.",
   "settings.hintWaitingConnection": "Waiting for the desk connection — settings are locked.",
@@ -99,15 +100,18 @@ const en = {
   "settings.dataTitle": "Data Import & Export",
   "settings.dataHint":
     "Export a single SQLite backup of this desk and its activity, or merge a same-desk earlier backup into this data.",
+  "settings.dataHintAria": "About data import and export",
   "settings.exportData": "Export database",
   "settings.importData": "Import database",
+  "settings.exportAction": "Export",
+  "settings.importAction": "Import",
   "settings.importConfirmTitle": "Merge database into current data?",
   "settings.importConfirmBody":
     "Merge “{file}” into your current data? Existing records are kept and matching height samples are skipped.",
   "settings.importConfirm": "Merge database",
   "settings.importing": "Importing…",
 
-  "modal.saveTitle": "Save Desk Settings?",
+  "modal.saveTitle": "Save Height Limits?",
   "modal.saveContent":
     "The desk will travel to the minimum and maximum heights ({min}–{max} {unit}) to store the limits, then return. Make sure the area around the desk is clear and nobody is in the way.",
   "modal.saveContentWithLine":
@@ -243,7 +247,7 @@ const zh: Record<MessageKey, string> = {
   "settings.displayUnits": "显示单位",
   "settings.sitStandLine": "坐站分界线",
   "settings.lineHint":
-    "低于分界线的计为坐，等于或高于分界线的计为站。保存此分界线会重新计算所有活动。",
+    "低于分界线的计为坐，等于或高于分界线的计为站。离开此输入框会保存分界线并重新计算所有活动。",
   "settings.showSettings": "显示升降桌设置",
   "settings.showControls": "显示升降桌控制",
   "settings.lineHintAria": "关于坐站分界线",
@@ -253,26 +257,30 @@ const zh: Record<MessageKey, string> = {
   "settings.on": "开",
   "settings.off": "关",
   "settings.save": "保存",
+  "settings.saveLimits": "保存限制",
   "settings.sitStandLineAria": "坐站分界线",
   "settings.minAria": "最低高度",
   "settings.maxAria": "最高高度",
   "settings.hintBothLimits": "高度限制已启用",
-  "settings.hintSetLimits": "设置最低和最高高度以启用高度限制。",
+  "settings.hintSetLimits": "开启高度限制后即可编辑并保存最低和最高高度。",
   "settings.hintConnecting": "正在连接升降桌 — 就绪前设置已锁定。",
   "settings.hintWaitingConnection": "正在等待升降桌连接 — 设置已锁定。",
   "settings.hintTalking": "正在与升降桌通信…",
   "settings.hintWaitingStable": "正在等待稳定的高度读数以加载设置…",
   "settings.dataTitle": "数据导入与导出",
   "settings.dataHint": "导出此升降桌的单个 SQLite 备份，或将同一升降桌的此前的备份合并到当前数据中。",
+  "settings.dataHintAria": "关于数据导入与导出",
   "settings.exportData": "导出数据库",
   "settings.importData": "导入数据库",
+  "settings.exportAction": "导出",
+  "settings.importAction": "导入",
   "settings.importConfirmTitle": "将数据库合并到当前数据？",
   "settings.importConfirmBody":
     "将“{file}”合并到当前数据？现有记录会保留，重复的高度采样会被跳过。",
   "settings.importConfirm": "合并数据库",
   "settings.importing": "正在导入…",
 
-  "modal.saveTitle": "保存升降桌设置？",
+  "modal.saveTitle": "保存高度限制？",
   "modal.saveContent":
     "升降桌将移动到最低和最高高度（{min}–{max} {unit}）以保存限制，然后返回。请确保升降桌周围区域清空，且无人阻挡。",
   "modal.saveContentWithLine":

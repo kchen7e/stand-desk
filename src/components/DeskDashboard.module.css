@@ -453,6 +453,23 @@
   margin-top: 6px;
 }
 
+.limitBundle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.05);
+}
+
+.limitBundle .limitFields {
+  gap: 8px;
+  margin-top: 0;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -482,10 +499,10 @@
   color: var(--sd-muted);
 }
 
-.saveButton {
-  margin-top: 12px;
-  height: 38px;
+.limitSaveButton {
+  height: 32px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .settingsNote {
@@ -496,29 +513,89 @@
   line-height: 1.45;
 }
 
-.dataSection {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.settingsContent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.settingsUnit {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.dataUnit {
+  min-width: 0;
   margin-top: 18px;
   padding-top: 16px;
   border-top: 1px solid rgba(148, 163, 184, 0.12);
 }
 
-.dataHint {
-  font-size: 11.5px;
-  line-height: 1.45;
-}
-
 .dataActions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 2px;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .dataActions :global(.ant-btn) {
-  flex: 1 1 150px;
+  flex: 1 1 0;
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
+.dataUnit .dataActions {
+  margin-top: 10px;
+}
+
+@container (min-width: 430px) {
+  .settingsContent {
+    grid-template-columns: minmax(0, 1fr) minmax(176px, 0.4fr);
+    align-items: start;
+    gap: 12px;
+  }
+
+  .dataUnit {
+    margin-top: 0;
+    padding-top: 0;
+    padding-left: 10px;
+    border-top: 0;
+    border-left: 1px solid rgba(148, 163, 184, 0.12);
+  }
+
+  .dataUnit .dataActions {
+    margin-left: 0;
+  }
+}
+
+@container (max-width: 330px) {
+  .settingsRow {
+    gap: 6px;
+  }
+
+  .settingsRow .settingsLabel {
+    font-size: 12px;
+  }
+
+  .settingsLabelRow {
+    gap: 3px;
+  }
+
+  .lineControl {
+    gap: 4px;
+  }
+
+  .lineInput {
+    width: 56px;
+  }
+
+  .limitBundle {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .limitSaveButton {
+    width: 100%;
+  }
 }
 
 .dataFileInput {
@@ -560,6 +637,7 @@
 .flipBack .settingsBackCard {
   display: flex;
   flex-direction: column;
+  container-type: inline-size;
 }
 
 .flipBack .settingsBackCard > :global(.ant-card-body) {
@@ -719,6 +797,10 @@
 }
 
 @media (max-width: 640px) {
+  .settingsScroll {
+    padding: 14px 16px 16px;
+  }
+
   .topGrid {
     grid-template-columns: 1fr;
   }

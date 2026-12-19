@@ -182,11 +182,28 @@ export default function DeskDashboard() {
     else message.error(t("toast.refreshFailed"));
   };
 
-  const handleSave = (forceLimits = false) => {
+  const handleSaveLine = async () => {
+    if (lineInput === null) return;
+    const effectiveThreshold = displayToMm(lineInput, unit);
+    if (effectiveThreshold < 300 || effectiveThreshold > 2000) {
+      message.warning(t("toast.lineRange"));
+      return;
+    }
+    if (activity && Math.round(activity.sit_stand_threshold_mm) === effectiveThreshold) {
+      setLineInput(null);
+      return;
+    }
+    const ok = await saveSitStandLine(effectiveThreshold);
+    if (ok) {
+      setLineInput(null);
+      message.success(t("toast.lineSaved"));
+    }
+  };
+
+  const handleSaveLimits = () => {
     if (!settings) return;
     const effectiveMin = minInput === null ? settings.min_mm : displayToMm(minInput, unit);
     const effectiveMax = maxInput === null ? settings.max_mm : displayToMm(maxInput, unit);
-    const effectiveThreshold = lineInput === null ? null : displayToMm(lineInput, unit);
 
     if (effectiveMin === null || effectiveMax === null) {
       message.warning(t("toast.enterMinMax"));
@@ -200,51 +217,20 @@ export default function DeskDashboard() {
       message.warning(t("toast.heightRange"));
       return;
     }
-    if (effectiveThreshold !== null && (effectiveThreshold < 300 || effectiveThreshold > 2000)) {
-      message.warning(t("toast.lineRange"));
-      return;
-    }
-
-    // A line-only change is local; there is no need to run the desk travel
-    // routine meant for storing height limits.
-    if (!forceLimits && effectiveThreshold !== null && minInput === null && maxInput === null) {
-      void (async () => {
-        const ok = await saveSitStandLine(effectiveThreshold);
-        if (ok) {
-          setLineInput(null);
-          message.success(t("toast.lineSaved"));
-        }
-      })();
-      return;
-    }
 
     const minText = formatDisplayNumber(effectiveMin, unit);
     const maxText = formatDisplayNumber(effectiveMax, unit);
-    const thresholdText = effectiveThreshold === null ? null : formatDisplayNumber(effectiveThreshold, unit);
     modal.confirm({
       title: t("modal.saveTitle"),
-      content:
-        thresholdText === null
-          ? t("modal.saveContent", { min: minText, max: maxText, unit: unitLabel })
-          : t("modal.saveContentWithLine", {
-              threshold: thresholdText,
-              min: minText,
-              max: maxText,
-              unit: unitLabel,
-            }),
+      content: t("modal.saveContent", { min: minText, max: maxText, unit: unitLabel }),
       okText: t("modal.saveOk"),
       cancelText: t("modal.cancel"),
       onOk: async () => {
-        if (effectiveThreshold !== null) {
-          const thresholdOk = await saveSitStandLine(effectiveThreshold);
-          if (!thresholdOk) return;
-        }
         const ok = await saveLimits(effectiveMin, effectiveMax);
         if (ok) {
           setMinInput(null);
           setMaxInput(null);
-          setLineInput(null);
-          message.success(effectiveThreshold === null ? t("toast.heightLimitsSaved") : t("toast.settingsSaved"));
+          message.success(t("toast.heightLimitsSaved"));
         }
       },
     });
@@ -252,7 +238,7 @@ export default function DeskDashboard() {
 
   const handleToggleLimits = (nextOn: boolean) => {
     if (nextOn) {
-      handleSave(true);
+      handleSaveLimits();
       return;
     }
     modal.confirm({
@@ -263,7 +249,11 @@ export default function DeskDashboard() {
       cancelText: t("modal.cancel"),
       onOk: async () => {
         const ok = await clearLimits();
-        if (ok) message.success(t("toast.heightLimitsOff"));
+        if (ok) {
+          setMinInput(null);
+          setMaxInput(null);
+          message.success(t("toast.heightLimitsOff"));
+        }
       },
     });
   };
@@ -605,6 +595,8 @@ export default function DeskDashboard() {
                     className={styles.settingsScroll}
                     onClick={(event) => event.stopPropagation()}
                   >
+                    <div className={styles.settingsContent}>
+                      <div className={styles.settingsUnit}>
                     <div className={styles.settingsRow}>
                       <Text className={styles.settingsLabel}>{t("settings.displayUnits")}</Text>
                       <Segmented
@@ -637,6 +629,8 @@ export default function DeskDashboard() {
                           aria-label={t("settings.sitStandLineAria")}
                           value={lineInput}
                           onChange={(value) => setLineInput(typeof value === "number" ? value : null)}
+                          onBlur={() => void handleSaveLine()}
+                          onPressEnter={() => void handleSaveLine()}
                           placeholder={linePlaceholder}
                           controls={false}
                           step={0.1}
@@ -657,80 +651,95 @@ export default function DeskDashboard() {
                       </div>
                     </div>
 
-                    <div className={styles.limitFields}>
-                      <div className={styles.field}>
-                        <label htmlFor="limit-min" className={styles.fieldLabel}>
-                          {t("settings.min")}
-                        </label>
-                        <div className={styles.fieldControl}>
-                          <InputNumber<number>
-                            id="limit-min"
-                            aria-label={t("settings.minAria")}
-                            value={minInput}
-                            onChange={(value) => setMinInput(typeof value === "number" ? value : null)}
-                            placeholder={minPlaceholder}
-                            disabled={settingsDisabled}
-                            controls={false}
-                            step={0.1}
-                          />
-                          <span className={styles.fieldUnit}>{unitLabel}</span>
+                    {limitsOn ? (
+                      <div className={styles.limitBundle}>
+                        <div className={styles.limitFields}>
+                          <div className={styles.field}>
+                            <label htmlFor="limit-min" className={styles.fieldLabel}>
+                              {t("settings.min")}
+                            </label>
+                            <div className={styles.fieldControl}>
+                              <InputNumber<number>
+                                id="limit-min"
+                                aria-label={t("settings.minAria")}
+                                value={minInput}
+                                onChange={(value) => setMinInput(typeof value === "number" ? value : null)}
+                                placeholder={minPlaceholder}
+                                disabled={settingsDisabled}
+                                controls={false}
+                                step={0.1}
+                              />
+                              <span className={styles.fieldUnit}>{unitLabel}</span>
+                            </div>
+                          </div>
+                          <div className={styles.field}>
+                            <label htmlFor="limit-max" className={styles.fieldLabel}>
+                              {t("settings.max")}
+                            </label>
+                            <div className={styles.fieldControl}>
+                              <InputNumber<number>
+                                id="limit-max"
+                                aria-label={t("settings.maxAria")}
+                                value={maxInput}
+                                onChange={(value) => setMaxInput(typeof value === "number" ? value : null)}
+                                placeholder={maxPlaceholder}
+                                disabled={settingsDisabled}
+                                controls={false}
+                                step={0.1}
+                              />
+                              <span className={styles.fieldUnit}>{unitLabel}</span>
+                            </div>
+                          </div>
                         </div>
+                        <Button
+                          type="primary"
+                          className={styles.limitSaveButton}
+                          disabled={settingsDisabled}
+                          onClick={() => handleSaveLimits()}
+                        >
+                          {t("settings.saveLimits")}
+                        </Button>
                       </div>
-                      <div className={styles.field}>
-                        <label htmlFor="limit-max" className={styles.fieldLabel}>
-                          {t("settings.max")}
-                        </label>
-                        <div className={styles.fieldControl}>
-                          <InputNumber<number>
-                            id="limit-max"
-                            aria-label={t("settings.maxAria")}
-                            value={maxInput}
-                            onChange={(value) => setMaxInput(typeof value === "number" ? value : null)}
-                            placeholder={maxPlaceholder}
-                            disabled={settingsDisabled}
-                            controls={false}
-                            step={0.1}
-                          />
-                          <span className={styles.fieldUnit}>{unitLabel}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <Button
-                      type="primary"
-                      block
-                      className={styles.saveButton}
-                      disabled={settingsDisabled}
-                      onClick={() => handleSave()}
-                    >
-                      {t("settings.save")}
-                    </Button>
+                    ) : null}
 
                     <Text type="secondary" className={styles.settingsNote}>
                       {settingsHint}
                     </Text>
+                      </div>
 
-                    <div className={styles.dataSection}>
-                      <Text className={styles.settingsLabel}>{t("settings.dataTitle")}</Text>
-                      <Text type="secondary" className={styles.dataHint}>
-                        {t("settings.dataHint")}
-                      </Text>
+                    <div className={styles.dataUnit}>
+                      <span className={styles.settingsLabelRow}>
+                        <Text className={styles.settingsLabel}>{t("settings.dataTitle")}</Text>
+                        <Tooltip title={t("settings.dataHint")} trigger={["hover", "focus"]}>
+                          <button
+                            type="button"
+                            className={styles.infoHint}
+                            aria-label={t("settings.dataHintAria")}
+                          >
+                            <InfoCircleOutlined />
+                          </button>
+                        </Tooltip>
+                      </span>
                       <div className={styles.dataActions}>
                         <Button
                           icon={<DownloadOutlined />}
                           loading={dataAction === "export"}
                           disabled={dataBusy && dataAction !== "export"}
+                          aria-label={t("settings.exportData")}
+                          title={t("settings.exportData")}
                           onClick={() => void handleExport()}
                         >
-                          {t("settings.exportData")}
+                          {t("settings.exportAction")}
                         </Button>
                         <Button
                           icon={<UploadOutlined />}
                           loading={dataAction === "import"}
                           disabled={dataBusy && dataAction !== "import"}
+                          aria-label={t("settings.importData")}
+                          title={t("settings.importData")}
                           onClick={() => importInputRef.current?.click()}
                         >
-                          {dataAction === "import" ? t("settings.importing") : t("settings.importData")}
+                          {dataAction === "import" ? t("settings.importing") : t("settings.importAction")}
                         </Button>
                         <input
                           ref={importInputRef}
@@ -740,6 +749,7 @@ export default function DeskDashboard() {
                           onChange={handleImportFile}
                         />
                       </div>
+                    </div>
                     </div>
                   </div>
                 </Card>
