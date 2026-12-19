@@ -95,6 +95,25 @@ static service worker/icons are served directly from `public/`.
 - The settings controls are disabled while connecting, waiting for a stable
   reading, or reading/saving settings.
 
+### Data import and export
+
+- **Export database** in **Desk Settings** downloads a single SQLite file
+  named for the active desk and date (for example
+  `standdesk-JIECANG_0xFE60-e7388aa0-2026-12-19.db`; no identity falls back to
+  `standdesk-backup-YYYY-MM-DD.db`) containing the desks, settings and full
+  activity history. The snapshot is made with `VACUUM INTO`, so it is one
+  self-contained file.
+- **Import database** accepts a StandDesk `.db` export and **merges** it into
+  the current data. It validates the SQLite header, `integrity_check`,
+  foreign keys, required tables/columns and row values before changing
+  anything. The backup must contain exactly one desk identity and it must match
+  the currently configured desk; backups containing another desk are rejected
+  without changing data. On an empty database, a single-desk backup is accepted.
+- Merging keeps existing records and adds missing ones: activity samples are
+  deduplicated by desk + timestamp + height, addresses keep the earliest
+  `first_seen_at` and latest `last_connected_at`, and newer settings win by
+  `updated_at`.
+
 ### Activity
 
 - **Daily Activity** — the current week, Monday to Sunday, in stacked Sit/Stand

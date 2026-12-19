@@ -91,6 +91,22 @@ export interface ActivityUpdateResponse {
   activity?: ActivityData;
 }
 
+export interface ActivityImportSummary {
+  desk_variants_added: number;
+  addresses_added: number;
+  addresses_updated: number;
+  settings_added: number;
+  settings_updated: number;
+  activity_added: number;
+  activity_skipped: number;
+}
+
+export interface ActivityImportResponse {
+  success: boolean;
+  error?: string;
+  summary?: ActivityImportSummary;
+}
+
 export interface DeskSettings {
   unit: DeskUnit;
   unit_known: boolean;

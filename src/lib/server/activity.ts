@@ -196,6 +196,16 @@ function getDb(): DatabaseSync {
   return db;
 }
 
+/** Shared connection for the backup/import module. */
+export function getActivityDatabase(): DatabaseSync {
+  return getDb();
+}
+
+/** Force the next activity read to rebuild from SQLite (used after imports). */
+export function invalidateActivityCache(): void {
+  globalForActivity.__standDeskActivityCache = undefined;
+}
+
 /** All known desks, most recently connected first. */
 export function getKnownDeskIdentities(): DeskIdentity[] {
   return getDb()

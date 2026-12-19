@@ -296,6 +296,19 @@ export function useDesk(t: Translator) {
     [message, t],
   );
 
+  /** Re-read the full activity snapshot after an import changes SQLite. */
+  const refreshActivity = useCallback(async (): Promise<boolean> => {
+    try {
+      const response = await fetch("/api/activity", { cache: "no-store" });
+      if (!response.ok) throw new Error(`Activity request failed with ${response.status}`);
+      setActivity((await response.json()) as ActivityData);
+      return true;
+    } catch (error) {
+      console.error("Could not refresh activity after import", error);
+      return false;
+    }
+  }, []);
+
   const settingsDisabled =
     !status?.connected ||
     connecting ||
@@ -322,6 +335,7 @@ export function useDesk(t: Translator) {
     clearLimits,
     refreshSettings,
     saveSitStandLine,
+    refreshActivity,
     autoConnect,
   };
 }

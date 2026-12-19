@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
+  ChangeEvent as ReactChangeEvent,
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
@@ -24,11 +25,13 @@ import {
   ArrowDownOutlined,
   ArrowUpOutlined,
   ColumnHeightOutlined,
+  DownloadOutlined,
   InfoCircleOutlined,
   LinkOutlined,
   ReloadOutlined,
   SwapOutlined,
   TranslationOutlined,
+  UploadOutlined,
 } from "@ant-design/icons";
 import {
   DailyActivityChart,
@@ -44,6 +47,7 @@ import {
   displayToMm,
   formatDisplayNumber,
   limitsEnabled,
+  type ActivityImportResponse,
   type HoldDirection,
   type DeskUnit,
 } from "@/lib/desk";
@@ -82,6 +86,7 @@ export default function DeskDashboard() {
     clearLimits,
     refreshSettings,
     saveSitStandLine,
+    refreshActivity,
     autoConnect,
   } = desk;
 
@@ -92,6 +97,9 @@ export default function DeskDashboard() {
   const [dailyFlipped, setDailyFlipped] = useState(false);
   const [monthlyFlipped, setMonthlyFlipped] = useState(false);
   const [settingsFlipped, setSettingsFlipped] = useState(false);
+  const [dataAction, setDataAction] = useState<"export" | "import" | null>(null);
+  const dataBusy = dataAction !== null;
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     document.documentElement.lang = language === "zh" ? "zh-CN" : "en-GB";
@@ -256,6 +264,80 @@ export default function DeskDashboard() {
       onOk: async () => {
         const ok = await clearLimits();
         if (ok) message.success(t("toast.heightLimitsOff"));
+      },
+    });
+  };
+
+  const handleExport = async () => {
+    if (dataBusy) return;
+    setDataAction("export");
+    try {
+      const response = await fetch("/api/data/export", { cache: "no-store" });
+      if (!response.ok) throw new Error(`Export failed with ${response.status}`);
+      const blob = await response.blob();
+      const disposition = response.headers.get("content-disposition") ?? "";
+      const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "standdesk-backup.db";
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    } catch (error) {
+      console.error("Database export failed", error);
+      message.error(t("toast.exportFailed"));
+    } finally {
+      setDataAction(null);
+    }
+  };
+
+  const handleImportFile = (event: ReactChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || dataBusy) return;
+
+    modal.confirm({
+      title: t("settings.importConfirmTitle"),
+      content: t("settings.importConfirmBody", { file: file.name }),
+      okText: t("settings.importConfirm"),
+      cancelText: t("modal.cancel"),
+      onOk: async () => {
+        setDataAction("import");
+        try {
+          const body = new FormData();
+          body.append("file", file);
+          const response = await fetch("/api/data/import", { method: "POST", body });
+          let result: ActivityImportResponse | null = null;
+          try {
+            result = (await response.json()) as ActivityImportResponse;
+          } catch {
+            // handled below with the generic import error
+          }
+          if (!response.ok || !result?.success) {
+            message.error(result?.error ?? t("toast.importFailed"));
+            return;
+          }
+
+          const summary = result.summary;
+          if (summary) {
+            message.success(
+              t("toast.importSuccess", {
+                added: summary.activity_added,
+                skipped: summary.activity_skipped,
+              }),
+            );
+          }
+          if (!(await refreshActivity())) {
+            message.warning(t("toast.importActivityRefreshFailed"));
+          }
+        } catch (error) {
+          console.error("Database import failed", error);
+          message.error(t("toast.importFailed"));
+        } finally {
+          setDataAction(null);
+        }
       },
     });
   };
@@ -627,6 +709,38 @@ export default function DeskDashboard() {
                     <Text type="secondary" className={styles.settingsNote}>
                       {settingsHint}
                     </Text>
+
+                    <div className={styles.dataSection}>
+                      <Text className={styles.settingsLabel}>{t("settings.dataTitle")}</Text>
+                      <Text type="secondary" className={styles.dataHint}>
+                        {t("settings.dataHint")}
+                      </Text>
+                      <div className={styles.dataActions}>
+                        <Button
+                          icon={<DownloadOutlined />}
+                          loading={dataAction === "export"}
+                          disabled={dataBusy && dataAction !== "export"}
+                          onClick={() => void handleExport()}
+                        >
+                          {t("settings.exportData")}
+                        </Button>
+                        <Button
+                          icon={<UploadOutlined />}
+                          loading={dataAction === "import"}
+                          disabled={dataBusy && dataAction !== "import"}
+                          onClick={() => importInputRef.current?.click()}
+                        >
+                          {dataAction === "import" ? t("settings.importing") : t("settings.importData")}
+                        </Button>
+                        <input
+                          ref={importInputRef}
+                          type="file"
+                          className={styles.dataFileInput}
+                          accept=".db,.sqlite,.sqlite3,application/vnd.sqlite3,application/octet-stream"
+                          onChange={handleImportFile}
+                        />
+                      </div>
+                    </div>
                   </div>
                 </Card>
               </div>

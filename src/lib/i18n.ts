@@ -96,6 +96,16 @@ const en = {
   "settings.hintTalking": "Talking to the desk…",
   "settings.hintWaitingStable":
     "Waiting for a stable height reading before loading settings…",
+  "settings.dataTitle": "Data Import & Export",
+  "settings.dataHint":
+    "Export a single SQLite backup of this desk and its activity, or merge a same-desk earlier backup into this data.",
+  "settings.exportData": "Export database",
+  "settings.importData": "Import database",
+  "settings.importConfirmTitle": "Merge database into current data?",
+  "settings.importConfirmBody":
+    "Merge “{file}” into your current data? Existing records are kept and matching height samples are skipped.",
+  "settings.importConfirm": "Merge database",
+  "settings.importing": "Importing…",
 
   "modal.saveTitle": "Save Desk Settings?",
   "modal.saveContent":
@@ -118,6 +128,11 @@ const en = {
   "toast.heightLimitsSaved": "Height limits saved.",
   "toast.settingsSaved": "Settings saved.",
   "toast.heightLimitsOff": "Height limits turned off.",
+  "toast.importSuccess": "Import complete: {added} activity samples added, {skipped} duplicates skipped.",
+  "toast.importFailed": "Could not import the database.",
+  "toast.exportFailed": "Could not export the database.",
+  "toast.importActivityRefreshFailed":
+    "Import succeeded, but the activity view could not refresh. Reload the page to see the merged data.",
 
   "errors.settingsRejected": "The desk rejected that settings change.",
   "errors.serviceUnreachable": "Could not reach the desk service.",
@@ -247,6 +262,15 @@ const zh: Record<MessageKey, string> = {
   "settings.hintWaitingConnection": "正在等待升降桌连接 — 设置已锁定。",
   "settings.hintTalking": "正在与升降桌通信…",
   "settings.hintWaitingStable": "正在等待稳定的高度读数以加载设置…",
+  "settings.dataTitle": "数据导入与导出",
+  "settings.dataHint": "导出此升降桌的单个 SQLite 备份，或将同一升降桌的此前的备份合并到当前数据中。",
+  "settings.exportData": "导出数据库",
+  "settings.importData": "导入数据库",
+  "settings.importConfirmTitle": "将数据库合并到当前数据？",
+  "settings.importConfirmBody":
+    "将“{file}”合并到当前数据？现有记录会保留，重复的高度采样会被跳过。",
+  "settings.importConfirm": "合并数据库",
+  "settings.importing": "正在导入…",
 
   "modal.saveTitle": "保存升降桌设置？",
   "modal.saveContent":
@@ -269,6 +293,10 @@ const zh: Record<MessageKey, string> = {
   "toast.heightLimitsSaved": "高度限制已保存。",
   "toast.settingsSaved": "设置已保存。",
   "toast.heightLimitsOff": "高度限制已关闭。",
+  "toast.importSuccess": "导入完成：新增 {added} 条活动记录，跳过 {skipped} 条重复记录。",
+  "toast.importFailed": "无法导入数据库。",
+  "toast.exportFailed": "无法导出数据库。",
+  "toast.importActivityRefreshFailed": "导入成功，但活动视图无法刷新。请重新加载页面查看合并后的数据。",
 
   "errors.settingsRejected": "升降桌拒绝了该设置更改。",
   "errors.serviceUnreachable": "无法连接升降桌服务。",
